@@ -1,0 +1,83 @@
+{
+ "id": "1095981_2022-08-19",
+ "kind": "slide",
+ "cik": "1095981",
+ "name": "CERENOME, INC.",
+ "date": "2022-08-19",
+ "asof": "2022-08-19",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2022-08-19",
+  "adj_close": 270.0
+ },
+ "balance": {
+  "end": "2022-06-30",
+  "cash": 18090000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001564590-22-026156"
+ },
+ "burn6": {
+  "end": "2022-06-30",
+  "start": "2022-01-01",
+  "cash_used_ops": 6516000.0,
+  "capex": 348000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2022-07-14",
+  "shares": 22532005
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {
+  "equity_line": "The complaint alleges false representations were made to Lorem regarding the manufacturing facility in the United Kingdom (the \u201cUK Facility\u201d) that Lorem purchased from the Company under the Asset and Equity Purchase Agreement, dated March 29, 2019, between the Company and Lorem (the \u201cLorem Agreement\u201d)."
+ },
+ "debt": {
+  "usd": 6027000.0,
+  "tags": "LongTermDebtNoncurrent+LongTermDebtCurrent"
+ },
+ "public_float": {
+  "usd": 30800000,
+  "as_of": "2021-06-30",
+  "filed": "2022-02-24"
+ },
+ "insiders": {
+  "form4s": 2,
+  "from": "2022-05-21",
+  "to": "2022-09-18",
+  "trades": [
+   {
+    "date": "2022-06-15",
+    "filed": "2022-06-16",
+    "code": "P",
+    "value": 3240,
+    "who": "HEDRICK MARC H"
+   },
+   {
+    "date": "2022-06-02",
+    "filed": "2022-06-06",
+    "code": "P",
+    "value": 8589,
+    "who": "Clowes Howard"
+   }
+  ]
+ },
+ "drug": null,
+ "trials": {
+  "query": "cerenome",
+  "other_trials": 1,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT01906385",
+    "drugs": [
+     "Rhenium Liposome Treatment"
+    ]
+   }
+  ]
+ }
+}

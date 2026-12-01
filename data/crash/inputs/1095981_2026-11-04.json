@@ -1,0 +1,76 @@
+{
+ "id": "1095981_2026-11-04",
+ "kind": "crash",
+ "cik": "1095981",
+ "name": "CERENOME, INC.",
+ "date": "2026-11-04",
+ "asof": "2026-11-05",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-11-05",
+  "adj_close": 0.67000002
+ },
+ "balance": {
+  "end": "2026-06-30",
+  "cash": 8587000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue",
+   "ShortTermInvestments"
+  ],
+  "accn": "0001193125-26-352444"
+ },
+ "burn6": {
+  "end": "2026-06-30",
+  "start": "2026-01-01",
+  "cash_used_ops": 13370000.0,
+  "capex": 1317000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-08-05",
+  "shares": 7589625
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "These factors raise substantial doubt about the Company\u2019s ability to continue as a going concern"
+ },
+ "financing_terms": {
+  "price_reset_warrants": "As part of the March 2025 Series A Warrants and March 2025 Series B Warrants agreement, the exercise price of the March 2025 Series A Warrants and March 2025 Series B Warrants were both reset on May 19, 2025 to $10.9325 per share."
+ },
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 31900000,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-12"
+ },
+ "insiders": {
+  "form4s": 8,
+  "from": "2026-08-06",
+  "to": "2026-12-01",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "cerenome",
+  "other_trials": 2,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT01906385",
+    "drugs": [
+     "Rhenium Liposome Treatment"
+    ]
+   },
+   {
+    "nct": "NCT07098806",
+    "drugs": [
+     "186RNL"
+    ]
+   }
+  ]
+ }
+}

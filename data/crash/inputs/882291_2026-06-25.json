@@ -1,0 +1,62 @@
+{
+ "id": "882291_2026-06-25",
+ "kind": "crash",
+ "cik": "882291",
+ "name": "AETHLON MEDICAL INC",
+ "date": "2026-06-25",
+ "asof": "2026-06-25",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2026-06-25",
+  "adj_close": 0.88999999
+ },
+ "balance": {
+  "end": "2026-03-31",
+  "cash": 5026458,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001683168-26-004710"
+ },
+ "burn6": {
+  "end": "2026-03-31",
+  "start": "2025-10-01",
+  "cash_used_ops": 3624738.0,
+  "capex": 1858.5125274725276,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-06-08",
+  "shares": 2370560
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "There is substantial doubt about our ability to continue as a going concern"
+ },
+ "financing_terms": {
+  "price_reset_warrants": "The Placement Agent Warrants have an exercise price of $4.64 per share and have substantially the same terms as the Class A warrants, except the Placement Agent Warrants are not subject to an exercise price reset, are non-exercisable until November 15, 2024, and will expire on May 15, 2029."
+ },
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 5670000,
+  "as_of": "2025-09-30",
+  "filed": "2026-06-10"
+ },
+ "insiders": {
+  "form4s": 10,
+  "from": "2026-03-27",
+  "to": "2026-07-25",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "aethlon medical",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}

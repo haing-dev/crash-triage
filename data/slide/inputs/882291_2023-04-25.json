@@ -1,0 +1,59 @@
+{
+ "id": "882291_2023-04-25",
+ "kind": "slide",
+ "cik": "882291",
+ "name": "AETHLON MEDICAL INC",
+ "date": "2023-04-25",
+ "asof": "2023-04-25",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2023-04-25",
+  "adj_close": 360.0
+ },
+ "balance": {
+  "end": "2022-12-31",
+  "cash": 17499541,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001683168-23-000822"
+ },
+ "burn6": {
+  "end": "2022-12-31",
+  "start": "2022-07-01",
+  "cash_used_ops": 4829495.0,
+  "capex": 890651.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2023-02-09",
+  "shares": 22969349
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 58900000,
+  "as_of": "2021-09-30",
+  "filed": "2022-06-28"
+ },
+ "insiders": {
+  "form4s": 6,
+  "from": "2023-01-25",
+  "to": "2023-05-25",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "aethlon medical",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}

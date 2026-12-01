@@ -1,0 +1,60 @@
+{
+ "id": "882291_2025-09-04",
+ "kind": "crash",
+ "cik": "882291",
+ "name": "AETHLON MEDICAL INC",
+ "date": "2025-09-04",
+ "asof": "2025-09-04",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2025-09-04",
+  "adj_close": 7.3
+ },
+ "balance": {
+  "end": "2025-06-30",
+  "cash": 3765154,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001683168-25-006049"
+ },
+ "burn6": {
+  "end": "2025-06-30",
+  "start": "2025-01-01",
+  "cash_used_ops": 3387586.0,
+  "capex": 0.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2025-08-13",
+  "shares": 2598711
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "As a result, there is substantial doubt about the Company\u2019s ability to continue as a going concern"
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 6650000,
+  "as_of": "2024-09-30",
+  "filed": "2025-06-26"
+ },
+ "insiders": {
+  "form4s": 6,
+  "from": "2025-06-06",
+  "to": "2025-10-04",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "aethlon medical",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}

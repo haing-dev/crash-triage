@@ -1,0 +1,84 @@
+{
+ "id": "1095981_2026-01-14",
+ "kind": "crash",
+ "cik": "1095981",
+ "name": "CERENOME, INC.",
+ "date": "2026-01-14",
+ "asof": "2026-01-14",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2026-01-14",
+  "adj_close": 7.25
+ },
+ "balance": {
+  "end": "2025-09-30",
+  "cash": 16601000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue",
+   "ShortTermInvestments"
+  ],
+  "accn": "0001193125-25-258596"
+ },
+ "burn6": {
+  "end": "2025-09-30",
+  "start": "2025-04-01",
+  "cash_used_ops": 8346000.0,
+  "capex": 34000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2025-10-29",
+  "shares": 137429055
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "These factors raise substantial doubt about the Company\u2019s ability to continue as a going concern"
+ },
+ "financing_terms": {
+  "price_reset_warrants": "As part of the March 2025 Series A Warrants and March 2025 Series B Warrants agreement, the exercise price of the March 2025 Series A Warrants and March 2025 Series B Warrants were both reset on May 19, 2025 to $0.4373 per share."
+ },
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 8200000,
+  "as_of": "2024-06-28",
+  "filed": "2025-04-30"
+ },
+ "insiders": {
+  "form4s": 3,
+  "from": "2025-10-16",
+  "to": "2026-02-13",
+  "trades": [
+   {
+    "date": "2025-11-04",
+    "filed": "2025-11-05",
+    "code": "P",
+    "value": 10200,
+    "who": "Sims Andrew John Hugh MacIntyre"
+   }
+  ]
+ },
+ "drug": null,
+ "trials": {
+  "query": "cerenome",
+  "other_trials": 2,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT01906385",
+    "drugs": [
+     "Rhenium Liposome Treatment"
+    ]
+   },
+   {
+    "nct": "NCT07098806",
+    "drugs": [
+     "186RNL"
+    ]
+   }
+  ]
+ }
+}
