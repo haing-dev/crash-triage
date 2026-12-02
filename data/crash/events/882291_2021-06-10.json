@@ -1,0 +1,44 @@
+{
+ "cik": "882291",
+ "name": "AETHLON MEDICAL INC",
+ "ticker": "AEMD",
+ "date": "2021-06-10",
+ "status": "read",
+ "source": {
+  "filing_date": "2021-06-11",
+  "accession": "0001683168-21-002493",
+  "doc": "aethlon_ex9901.htm",
+  "url": "https://www.sec.gov/Archives/edgar/data/882291/000168316821002493/aethlon_ex9901.htm"
+ },
+ "facts": {
+  "related": true,
+  "trigger": "financing / dilution",
+  "summary": "Company sold up to $12.4M of common stock at $9.00/share in registered offering \u00b7 n/a \u00b7 n/a in n/a \u00b7 n/a",
+  "phase": "n/a",
+  "drug": "n/a",
+  "indication": "n/a",
+  "market_stage": "n/a",
+  "primary_endpoint_met": null,
+  "subgroup_or_secondary_positive": null,
+  "safety": {
+   "treated_patients": null,
+   "serious_drug_related_patients": null,
+   "deaths": null,
+   "clinical_hold_or_trial_paused": null,
+   "described_as_well_tolerated": null
+  },
+  "program_discontinued": null,
+  "evidence": {
+   "summary": "the Company agrees to sell, and the Purchasers, severally and not jointly, agree to purchase, up to an aggregate of $12,425,000 of Shares.",
+   "primary_endpoint_met": null,
+   "safety": null,
+   "program_discontinued": null
+  },
+  "evidence_verified": {
+   "summary": true,
+   "primary_endpoint_met": false,
+   "safety": false,
+   "program_discontinued": false
+  }
+ }
+}

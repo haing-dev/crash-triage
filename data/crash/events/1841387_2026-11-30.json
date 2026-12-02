@@ -1,0 +1,44 @@
+{
+ "cik": "1841387",
+ "name": "Candel Therapeutics, Inc.",
+ "ticker": "CADL",
+ "date": "2026-11-30",
+ "status": "read",
+ "source": {
+  "filing_date": "2026-11-30",
+  "accession": "0001193125-26-482061",
+  "doc": "d149558d8k.htm",
+  "url": "https://www.sec.gov/Archives/edgar/data/1841387/000119312526482061/d149558d8k.htm"
+ },
+ "facts": {
+  "related": true,
+  "trigger": "regulatory rejection",
+  "summary": "FDA says planned BLA insufficient to file, citing missed biopsies \u00b7 Phase 3 \u00b7 aglatimagene besadenovec in prostate cancer \u00b7 not yet approved",
+  "phase": "Phase 3",
+  "drug": "aglatimagene besadenovec",
+  "indication": "newly diagnosed, localized, intermediate- to high-risk prostate cancer",
+  "market_stage": "not yet approved",
+  "primary_endpoint_met": null,
+  "subgroup_or_secondary_positive": null,
+  "safety": {
+   "treated_patients": null,
+   "serious_drug_related_patients": null,
+   "deaths": null,
+   "clinical_hold_or_trial_paused": null,
+   "described_as_well_tolerated": null
+  },
+  "program_discontinued": false,
+  "evidence": {
+   "summary": "the FDA indicated for the first time that it believes the Company's proposed BLA is insufficient to support filing.",
+   "primary_endpoint_met": null,
+   "safety": null,
+   "program_discontinued": "The Company currently intends to complete its BLA submission in mid-2027, as planned, and to continue its discussions with the FDA"
+  },
+  "evidence_verified": {
+   "summary": true,
+   "primary_endpoint_met": false,
+   "safety": false,
+   "program_discontinued": true
+  }
+ }
+}
