@@ -48,7 +48,7 @@
  "insiders": {
   "form4s": 1,
   "from": "2026-08-19",
-  "to": "2026-12-01",
+  "to": "2026-12-02",
   "trades": [
    {
     "date": "2026-10-06",
@@ -73,10 +73,11 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT07015190",
+    "nct": "NCT03947385",
     "drugs": [
-     "Darovasertib",
-     "Primary Local Therapy"
+     "IDE196",
+     "Binimetinib",
+     "Crizotinib"
     ]
    },
    {
@@ -96,16 +97,16 @@
     ]
    },
    {
-    "nct": "NCT07804186",
-    "drugs": [
-     "Darovasertib",
-     "Crizotinib (Xalkori)"
-    ]
-   },
-   {
     "nct": "NCT05907954",
     "drugs": [
      "Darovasertib"
+    ]
+   },
+   {
+    "nct": "NCT07015190",
+    "drugs": [
+     "Darovasertib",
+     "Primary Local Therapy"
     ]
    }
   ]

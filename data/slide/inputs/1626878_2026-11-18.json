@@ -44,10 +44,24 @@
   "filed": "2026-04-29"
  },
  "insiders": {
-  "form4s": 4,
+  "form4s": 5,
   "from": "2026-08-20",
-  "to": "2026-12-01",
+  "to": "2026-12-02",
   "trades": [
+   {
+    "date": "2026-11-30",
+    "filed": "2026-12-02",
+    "code": "P",
+    "value": 23294,
+    "who": "Kuendig Thomas Martin"
+   },
+   {
+    "date": "2026-12-01",
+    "filed": "2026-12-02",
+    "code": "P",
+    "value": 93201,
+    "who": "Kuendig Thomas Martin"
+   },
    {
     "date": "2026-11-24",
     "filed": "2026-11-30",
@@ -92,16 +106,16 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
+    "nct": "NCT06526377",
+    "drugs": [
+     "vilamakitug"
+    ]
+   },
+   {
     "nct": "NCT06590090",
     "drugs": [
      "Natrunix 400 mg",
      "Methotrexate (MTX)"
-    ]
-   },
-   {
-    "nct": "NCT06526377",
-    "drugs": [
-     "vilamakitug"
     ]
    }
   ]
