@@ -26,12 +26,15 @@ jobs:
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
         run: |
           cd pipeline
-          python funds.py collect --minutes 25
-          python funds.py prices --td 250
-          python funds.py build
-          python funds.py collect --minutes 8      # older 13Fs of the funds shown (cost estimates)
-          python funds.py build
-      - run: |
+          run() { python funds.py "$@" > ../funds.log 2>&1; rc=$?; tail -25 ../funds.log | sed "s/^/::notice::$1: /"; \
+                  if [ $rc -ne 0 ]; then tail -40 ../funds.log | sed 's/^/::error::/'; exit 1; fi; }
+          run collect --minutes 25
+          run prices --td 250
+          run build
+          run collect --minutes 8      # older 13Fs of the funds shown (cost estimates)
+          run build
+      - if: always()
+        run: |
           git config user.name "crash-triage-bot"
           git config user.email "actions@users.noreply.github.com"
           git add data/funds
