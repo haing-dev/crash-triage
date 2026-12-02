@@ -44,7 +44,8 @@ TOP, YEARS5, YEARS3, BLOCKS, MIN_BLOCKS, RUNUP, SHOW, MIN_VAL = 20, 20, 12, 5, 3
 TD = os.environ.get("TWELVEDATA_API_KEY", "")
 MK = os.environ.get("MASSIVE_API_KEY", "")
 FIGI_KEY = os.environ.get("OPENFIGI_API_KEY", "")
-DOLLARS_FROM = "2023-01-03"               # 13F values are in $ thousands before this filing date, whole $ after
+DOLLARS_FROM = "2023-01-03"
+US_EXCH = {"US", "UN", "UW", "UQ", "UA", "UR", "UP", "UV", "UF"}               # 13F values are in $ thousands before this filing date, whole $ after
 
 
 def qends(a, b):
@@ -176,7 +177,8 @@ def figi(t_end):
         if p.name.startswith("_"):
             continue
         for r in json.loads(p.read_text())["rows"]:
-            if r[0] not in have or have[r[0]].get("v") != 2:
+            f = have.get(r[0])
+            if not f or f.get("v") not in (2, 3) or (f.get("v") == 2 and not f.get("t")):
                 need.add(r[0])
     need = sorted(need)
     print("CUSIPs to map:", len(need))
@@ -186,7 +188,9 @@ def figi(t_end):
         if time.time() > t_end:
             break
         chunk = need[i:i + size]
-        body = json.dumps([{"idType": "ID_CUSIP", "idValue": c, "exchCode": "US"} for c in chunk]).encode()
+        retry = [c for c in chunk if have.get(c, {}).get("v") == 2]       # US composite empty: any US exchange
+        body = json.dumps([dict({"idType": "ID_CUSIP", "idValue": c}, **({} if c in retry else {"exchCode": "US"}))
+                           for c in chunk]).encode()
         h = {"Content-Type": "application/json"}
         if FIGI_KEY:
             h["X-OPENFIGI-APIKEY"] = FIGI_KEY
@@ -198,10 +202,11 @@ def figi(t_end):
             time.sleep(20)
             continue
         for c, x in zip(chunk, res):
-            data = [d for d in (x.get("data") or []) if d.get("exchCode") == "US"]     # US composite listing only
+            data = [d for d in (x.get("data") or []) if d.get("exchCode") in US_EXCH]   # US listings only
+            data.sort(key=lambda d: d.get("exchCode") != "US")
             d = data[0] if data else {}
             have[c] = {"t": d.get("ticker", ""), "n": d.get("name", ""), "k": d.get("securityType2") or d.get("securityType", ""),
-                       "v": 2}
+                       "v": 3 if c in retry else 2}
         FIGI.write_text(json.dumps(have, separators=(",", ":"), sort_keys=True))
         time.sleep(gap)
 
@@ -236,7 +241,7 @@ def security(cusip, fg):
     u, by_t, by6 = uni_maps()
     f = fg.get(cusip) or {}
     t = (f.get("t") or "").upper().replace("/", ".")
-    if f.get("v") != 2 and not re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", t):
+    if f.get("v") not in (2, 3) and not re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", t):
         t = ""                                  # old mapping that picked a foreign listing
     if t in ("SPY", "XBI"):
         return t, t, f.get("n", t)
