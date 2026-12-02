@@ -1,0 +1,555 @@
+"""
+Top biotech investors: 13F records, current portfolios and this quarter's accumulation (owner-only page).
+
+Public data only (SEC 13F filings, public prices). WRDS chose the candidate funds and checked the method
+(stock-screener docs/research/equity/BIOTECH_HF_LEADERBOARD_REGISTRATION.md); no WRDS number is stored here.
+
+Method (hedgefollow.com's "manager-weighted" return, START weights, as verified against the site on 2026-11-19):
+  each quarter q, the fund's 20 largest 13F stock positions by reported value at the end of quarter q-1 (options
+  left out), each one's price return from the last close on or before the end of q-1 to the last close on or before
+  the end of q (a stock that stopped trading: its last close), value-weighted (MW) and equal-weighted (EW);
+  quarters chained. 5 years = the last 20 quarters with a result, 3 years = the last 12.
+Consistent = 5-year annualised MW above XBI and above SPY over the same quarters AND ahead of XBI in at least 3 of
+  the 5 four-quarter blocks. The page shows the 20 consistent funds with the highest 5-year MW return.
+Estimated average cost (break-even) of a position: shares added in a quarter are taken as bought at that
+  quarter-end's 13F price (reported value / shares); sales leave the cost unchanged; a share-count jump that the
+  13F price offsets (split or reverse split) re-bases the position. P&L = latest close / average cost - 1.
+Accumulation: per stock, among the 20 funds, how many opened or added in the latest 13F quarter, the dollars added
+  (change in shares x that quarter-end price) and the move since the quarter end. "Not run up yet" = latest close at
+  most 20% above the quarter-end price.
+
+Steps (each resumable, caches under data/funds/):
+  python funds.py collect [--minutes N]   13F filings of every candidate (SEC), CUSIP -> ticker (OpenFIGI)
+  python funds.py prices  [--td N]        daily closes for securities outside the biotech universe (Twelve Data),
+                                          latest close of every listed US stock (Massive grouped daily)
+  python funds.py build                   returns, ranking, portfolios, accumulation -> data/funds/funds.json
+"""
+import argparse, csv, json, math, os, re, statistics, sys, time, urllib.request
+import xml.etree.ElementTree as ET
+from bisect import bisect_right
+from datetime import date, timedelta
+
+from common import DATA, closes, get, universe
+
+D = DATA / "funds"
+CAND = D / "candidates.csv"
+F13 = D / "13f"
+FIGI = D / "figi.json"
+PX = D / "prices"
+STATE = D / "state.json"
+OUT = D / "funds.json"
+HIST_FROM = "2013-06-30"                  # 13F information tables are XML from mid-2013
+WINDOW_FROM = "2020-12-31"                # first weights of the 5-year window (+ spare quarters)
+TOP, YEARS5, YEARS3, BLOCKS, MIN_BLOCKS, RUNUP, SHOW, MIN_VAL = 20, 20, 12, 5, 3, 0.20, 20, 5e8
+TD = os.environ.get("TWELVEDATA_API_KEY", "")
+MK = os.environ.get("MASSIVE_API_KEY", "")
+FIGI_KEY = os.environ.get("OPENFIGI_API_KEY", "")
+DOLLARS_FROM = "2023-01-03"               # 13F values are in $ thousands before this filing date, whole $ after
+
+
+def qends(a, b):
+    out, y, m = [], int(a[:4]), int(a[5:7])
+    while True:
+        d = date(y, m, 1) + timedelta(days=32)
+        d = date(d.year, d.month, 1) - timedelta(days=1)
+        if d.isoformat() > b:
+            return out
+        if d.isoformat() >= a:
+            out.append(d.isoformat())
+        y, m = (y + 1, m - 9) if m > 9 else (y, m + 3)
+
+
+def nextq(a):
+    return qends(a, (date.fromisoformat(a) + timedelta(days=100)).isoformat())[1]
+
+
+def prevq(b):
+    return qends((date.fromisoformat(b) - timedelta(days=100)).isoformat(), b)[-2]
+
+
+def candidates():
+    return [r for r in csv.DictReader(CAND.open())] if CAND.exists() else []
+
+
+def state():
+    return json.loads(STATE.read_text()) if STATE.exists() else {}
+
+
+def save_state(st):
+    STATE.write_text(json.dumps(st, indent=1, sort_keys=True))
+
+
+# ------------------------------------------------------------------------------------------- collect (SEC + FIGI)
+def thirteenf_list(cik):
+    """Original 13F-HR filings: [(period, filed, accession)], one per period (the first filed)."""
+    s = get(f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json") or {}
+    pages = [s.get("filings", {}).get("recent", {})]
+    pages += [get(f"https://data.sec.gov/submissions/{fl['name']}") or {} for fl in s.get("filings", {}).get("files", [])]
+    seen = {}
+    for p in pages:
+        for form, fd, rd, acc in zip(p.get("form", []), p.get("filingDate", []), p.get("reportDate", []),
+                                     p.get("accessionNumber", [])):
+            if form == "13F-HR" and rd and (rd not in seen or fd < seen[rd][0]):
+                seen[rd] = (fd, acc)
+    return sorted((rd, fd, acc) for rd, (fd, acc) in seen.items())
+
+
+def info_table(cik, acc):
+    base = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace('-', '')}/"
+    idx = get(base + "index.json") or {}
+    xmls = [i["name"] for i in idx.get("directory", {}).get("item", []) if i["name"].lower().endswith(".xml")]
+    xmls = [x for x in xmls if x.lower() != "primary_doc.xml"] or xmls
+    for x in xmls:
+        b = get(base + x, raw=True)
+        if b and b"infoTable" in b:
+            return b
+    return None
+
+
+def parse_table(b, filed):
+    root = ET.fromstring(b)
+    strip = lambda t: t.split("}")[-1]
+    agg = {}
+    mult = 1000.0 if filed < DOLLARS_FROM else 1.0
+    for it in root.iter():
+        if strip(it.tag) != "infoTable":
+            continue
+        f = {}
+        for c in it.iter():
+            f[strip(c.tag)] = (c.text or "").strip()
+        if f.get("putCall") or f.get("sshPrnamtType", "SH").upper() != "SH":
+            continue
+        cu = f.get("cusip", "").upper()
+        try:
+            v, sh = float(f.get("value") or 0) * mult, float(f.get("sshPrnamt") or 0)
+        except ValueError:
+            continue
+        if not cu or sh <= 0:
+            continue
+        a = agg.setdefault(cu, [cu, f.get("nameOfIssuer", ""), f.get("titleOfClass", ""), 0.0, 0.0])
+        a[3] += v
+        a[4] += sh
+    return list(agg.values())
+
+
+def collect(minutes):
+    t_end = time.time() + minutes * 60
+    st = state()
+    done = st.setdefault("lists", {})
+    F13.mkdir(parents=True, exist_ok=True)
+    final = set(st.get("final", []))
+    for c in candidates():
+        cik = c["cik"].zfill(10)
+        if time.time() > t_end:
+            break
+        if done.get(cik, "") < date.today().isoformat():
+            try:
+                lst = thirteenf_list(cik)
+            except Exception as e:  # noqa: BLE001
+                print(cik, "list failed", str(e)[:120])
+                continue
+            (F13 / cik).mkdir(exist_ok=True)
+            (F13 / cik / "_list.json").write_text(json.dumps(lst))
+            done[cik] = date.today().isoformat()
+            save_state(st)
+        lst = json.loads((F13 / cik / "_list.json").read_text())
+        start = HIST_FROM if cik in final else "2020-09-30"
+        for rd, fd, acc in lst:
+            p = F13 / cik / f"{rd}.json"
+            if rd < start or p.exists() or time.time() > t_end:
+                continue
+            try:
+                b = info_table(cik, acc)
+                rows = parse_table(b, fd) if b else []
+            except Exception as e:  # noqa: BLE001
+                print(cik, rd, "failed", str(e)[:120])
+                continue
+            p.write_text(json.dumps({"period": rd, "filed": fd, "accession": acc, "rows": rows}, separators=(",", ":")))
+            print(c["name"][:30], rd, len(rows), "positions")
+    figi(t_end)
+
+
+def figi(t_end):
+    have = json.loads(FIGI.read_text()) if FIGI.exists() else {}
+    need = set()
+    for p in F13.glob("*/*.json"):
+        if p.name.startswith("_"):
+            continue
+        for r in json.loads(p.read_text())["rows"]:
+            if r[0] not in have:
+                need.add(r[0])
+    need = sorted(need)
+    print("CUSIPs to map:", len(need))
+    gap = 0.25 if FIGI_KEY else 2.6
+    size = 100 if FIGI_KEY else 10
+    for i in range(0, len(need), size):
+        if time.time() > t_end:
+            break
+        chunk = need[i:i + size]
+        body = json.dumps([{"idType": "ID_CUSIP", "idValue": c} for c in chunk]).encode()
+        h = {"Content-Type": "application/json"}
+        if FIGI_KEY:
+            h["X-OPENFIGI-APIKEY"] = FIGI_KEY
+        try:
+            with urllib.request.urlopen(urllib.request.Request("https://api.openfigi.com/v3/mapping", body, h), timeout=60) as r:
+                res = json.loads(r.read())
+        except Exception as e:  # noqa: BLE001
+            print("openfigi", str(e)[:120])
+            time.sleep(20)
+            continue
+        for c, x in zip(chunk, res):
+            data = x.get("data") or []
+            us = [d for d in data if d.get("exchCode") == "US"] or data
+            d = us[0] if us else {}
+            have[c] = {"t": d.get("ticker", ""), "n": d.get("name", ""), "k": d.get("securityType2") or d.get("securityType", "")}
+        FIGI.write_text(json.dumps(have, separators=(",", ":"), sort_keys=True))
+        time.sleep(gap)
+
+
+# ------------------------------------------------------------------------------------------- securities and prices
+_UNI = None
+
+
+def uni_maps():
+    global _UNI
+    if _UNI is None:
+        u = universe()
+        by_t = {}
+        for rank in (0, 1, 2):                  # listed companies' own tickers first, then others, then Tiingo names
+            for cik, r in u.items():
+                t = (r.get("tiingo_ticker") if rank == 2 else r.get("ticker")) or ""
+                if t and (rank == 2 or (r.get("status") == "listed") == (rank == 0)):
+                    by_t.setdefault(t.upper(), cik)
+        codes = json.loads((DATA / "holdings" / "cusips.json").read_text())
+        by6, n6 = {}, {}
+        for cik, cs in codes.items():
+            for c in cs:
+                n6[c] = n6.get(c, 0) + 1
+                by6[c] = cik
+        by6 = {c: k for c, k in by6.items() if n6[c] == 1}
+        _UNI = (u, by_t, by6)
+    return _UNI
+
+
+def security(cusip, fg):
+    """(price key, ticker, name): price key = universe CIK, 'SPY'/'XBI', 'T:<ticker>' (data/funds/prices) or None."""
+    u, by_t, by6 = uni_maps()
+    f = fg.get(cusip) or {}
+    t = (f.get("t") or "").upper().replace("/", ".")
+    if t in ("SPY", "XBI"):
+        return t, t, f.get("n", t)
+    cik = by_t.get(t) if t else None
+    if not cik and cusip[:6] in by6:
+        cik = by6[cusip[:6]]
+    if cik and (DATA / "prices" / f"{cik}.csv").exists():
+        return cik, (u[cik].get("ticker") or t), (u[cik].get("name") or f.get("n", ""))
+    if t:
+        return "T:" + t, t, f.get("n", "")
+    return None, "", f.get("n", "")
+
+
+def series(key):
+    if key is None:
+        return [], []
+    if key.startswith("T:"):
+        p = PX / f"{key[2:]}.csv"
+        if not p.exists():
+            return [], []
+        rows = [(r["date"], float(r["close"])) for r in csv.DictReader(p.open()) if r["close"]]
+        return [d for d, _ in rows], [c for _, c in rows]
+    return closes(key)
+
+
+def close_on(key, d):
+    ds, cs = series(key)
+    i = bisect_right(ds, d) - 1
+    return (cs[i], ds[i]) if i >= 0 else (None, None)
+
+
+def holdings(cik):
+    out = {}
+    for p in sorted((F13 / cik).glob("*.json")):
+        if not p.name.startswith("_"):
+            j = json.loads(p.read_text())
+            out[j["period"]] = j
+    return out
+
+
+def top20(rows):
+    return sorted(rows, key=lambda r: -r[3])[:TOP]
+
+
+def needed_tickers():
+    fg = json.loads(FIGI.read_text()) if FIGI.exists() else {}
+    need = {}
+    for c in candidates():
+        cik = c["cik"].zfill(10)
+        h = holdings(cik)
+        ps = sorted(h)
+        for q in ps:
+            if q < WINDOW_FROM:
+                continue
+            for r in top20(h[q]["rows"]):
+                k, t, _ = security(r[0], fg)
+                if k and k.startswith("T:"):
+                    need[t] = need.get(t, 0) + r[3]
+    return sorted(need, key=lambda t: -need[t])
+
+
+def prices(td_budget):
+    PX.mkdir(parents=True, exist_ok=True)
+    st = state()
+    pst = st.setdefault("prices", {})
+    today = date.today().isoformat()
+    used = 0
+    for t in needed_tickers():
+        if used >= td_budget or not TD:
+            break
+        if pst.get(t, "")[:10] >= today or pst.get(t, "").startswith("none:" + today[:7]):
+            continue
+        try:
+            j = get(f"https://api.twelvedata.com/time_series?symbol={t}&interval=1day&start_date=2020-10-01"
+                    f"&outputsize=5000&adjust=splits&apikey={TD}")
+            used += 1
+            if not j or j.get("status") != "ok":
+                pst[t] = "none:" + today
+                continue
+            rows = sorted((v["datetime"][:10], v["close"]) for v in j["values"])
+            with (PX / f"{t}.csv").open("w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["date", "close"])
+                w.writerows(rows)
+            pst[t] = today
+        except Exception as e:  # noqa: BLE001
+            print(t, str(e)[:100])
+        save_state(st)
+    print("Twelve Data calls:", used)
+    # latest close of every listed US stock (one call): used for P&L
+    if MK:
+        for back in range(0, 6):
+            d = (date.today() - timedelta(days=back)).isoformat()
+            j = get(f"https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{d}?adjusted=true&apiKey={MK}",
+                    headers={"User-Agent": "crash-triage"}) or {}
+            res = j.get("results") or []
+            if len(res) > 1000:
+                (D / "latest.json").write_text(json.dumps({"date": d, "close": {r["T"]: r["c"] for r in res if r.get("c")}},
+                                                          separators=(",", ":")))
+                print("latest closes", d, len(res))
+                break
+            time.sleep(13)
+
+
+# ------------------------------------------------------------------------------------------- build
+def chain(rs):
+    out = 1.0
+    for r in rs:
+        out *= 1 + r
+    return out - 1
+
+
+def ann(c, years):
+    return (1 + c) ** (1 / years) - 1 if c > -1 else None
+
+
+def qret(key, a, b):
+    pa, _ = close_on(key, a)
+    pb, db = close_on(key, b)
+    if not pa or not pb:
+        return None
+    return pb / pa - 1
+
+
+def fund_returns(h, fg):
+    """{quarter end q: (mw, ew, covered share)} for quarters whose START weights (13F at q-1) exist."""
+    ps = sorted(h)
+    out = {}
+    for a in ps:
+        if a < WINDOW_FROM:
+            continue
+        b = nextq(a)
+        if b > LAST_Q:
+            continue
+        rows = top20(h[a]["rows"])
+        tot = sum(r[3] for r in rows)
+        num = den = 0.0
+        ews = []
+        for r in rows:
+            k, _, _ = security(r[0], fg)
+            x = qret(k, a, b)
+            if x is None:
+                continue
+            num += r[3] * x
+            den += r[3]
+            ews.append(x)
+        if den > 0:
+            out[b] = (num / den, sum(ews) / len(ews), den / tot if tot else 0)
+    return out
+
+
+def actual_px(key, ticker, latest):
+    """Latest close as traded: Massive grouped daily by ticker, else the stored series' last close (stored series
+    are split-adjusted to today, so their last close is the traded one)."""
+    if ticker and ticker in latest["close"]:
+        return latest["close"][ticker], latest["date"]
+    ds, cs = series(key)
+    return (cs[-1], ds[-1]) if ds else (None, None)
+
+
+def portfolio(cik, h, fg, latest):
+    """Latest 13F positions with activity vs the previous 13F and an estimated average cost."""
+    ps = sorted(h)
+    pos = {}
+    for q in ps:
+        rows = {r[0]: r for r in h[q]["rows"]}
+        for cu in list(pos):
+            if cu not in rows:
+                del pos[cu]
+        for cu, r in rows.items():
+            sh, v = r[4], r[3]
+            px = v / sh if sh else None
+            if cu not in pos:
+                pos[cu] = {"sh": sh, "cost": px, "px": px, "first": q}
+                continue
+            p = pos[cu]
+            ratio = sh / p["sh"] if p["sh"] else 1
+            if px and p["px"] and (ratio >= 1.9 or ratio <= 0.55) and abs(math.log((px / p["px"]) * ratio)) < math.log(1.6):
+                p["sh"] *= ratio                      # split or reverse split: same position on a new share basis
+                p["cost"] = p["cost"] / ratio if p["cost"] else None
+            if sh > p["sh"] and px:
+                p["cost"] = ((p["cost"] or px) * p["sh"] + px * (sh - p["sh"])) / sh
+            p["sh"], p["px"] = sh, px
+    last, prev = ps[-1], (ps[-2] if len(ps) > 1 else None)
+    prow = {r[0]: r for r in h[prev]["rows"]} if prev else {}
+    rows = h[last]["rows"]
+    tot = sum(r[3] for r in rows)
+    out = []
+    for r in sorted(rows, key=lambda r: -r[3]):
+        cu = r[0]
+        k, t, nm = security(cu, fg)
+        p0 = prow.get(cu)
+        if not p0:
+            act, chg = "new", None
+        else:
+            sh0 = p0[4]
+            chg = r[4] / sh0 - 1 if sh0 else None
+            act = "same" if chg is not None and abs(chg) < 0.005 else ("add" if (chg or 0) > 0 else "trim")
+        qpx = r[3] / r[4] if r[4] else None
+        lp, ld = actual_px(k, t, latest)
+        cost = pos.get(cu, {}).get("cost")
+        out.append({"t": t, "n": (nm or r[1])[:48], "cu": cu, "w": r[3] / tot if tot else 0, "v": r[3], "sh": r[4],
+                    "a": act, "chg": chg, "dv": (r[4] - (p0[4] if p0 else 0)) * (qpx or 0),
+                    "qpx": qpx, "px": lp, "cost": cost, "pl": (lp / cost - 1) if lp and cost else None,
+                    "since": (lp / qpx - 1) if lp and qpx else None, "first": pos.get(cu, {}).get("first")})
+    sold = []
+    for cu, p0 in prow.items():
+        if cu not in {r[0] for r in rows}:
+            k, t, nm = security(cu, fg)
+            sold.append({"t": t, "n": (nm or p0[1])[:48], "v": p0[3]})
+    sold.sort(key=lambda x: -x["v"])
+    return {"period": last, "prev": prev, "filed": h[last]["filed"], "value": tot, "n": len(rows), "rows": out,
+            "sold": sold[:25]}
+
+
+LAST_Q = "9999-12-31"
+
+
+def build():
+    global LAST_Q
+    fg = json.loads(FIGI.read_text()) if FIGI.exists() else {}
+    latest = json.loads((D / "latest.json").read_text()) if (D / "latest.json").exists() else {"date": "", "close": {}}
+    xbi_last = closes("XBI")[0][-1]
+    # last quarter-end with a full quarter of prices
+    LAST_Q = [q for q in qends("2020-12-31", xbi_last) if q <= xbi_last][-1]
+    qs = [q for q in qends("2021-03-31", LAST_Q)]
+    q5, q3 = qs[-YEARS5:], qs[-YEARS3:]
+    bench = {}
+    for t in ("SPY", "XBI"):
+        bq = {}
+        for q in qs:
+            bq[q] = qret(t, prevq(q), q)
+        bench[t] = bq
+    def stats(rq):
+        r5 = [rq[q][0] for q in q5]
+        e5 = [rq[q][1] for q in q5]
+        r3 = [rq[q][0] for q in q3]
+        e3 = [rq[q][1] for q in q3]
+        c5, c3 = chain(r5), chain(r3)
+        blocks = [chain(r5[4 * i:4 * i + 4]) for i in range(BLOCKS)]
+        return {"c5": c5, "a5": ann(c5, 5), "e5": ann(chain(e5), 5), "c3": c3, "a3": ann(c3, 3), "e3": ann(chain(e3), 3),
+                "blocks": blocks, "lastq": r5[-1]}
+    bs = {t: stats({q: (bench[t][q], bench[t][q], 1) for q in qs}) for t in bench}
+    rows, skipped = [], []
+    for c in candidates():
+        cik = c["cik"].zfill(10)
+        h = holdings(cik)
+        if not h or sum(r[3] for r in h[max(h)]["rows"]) < MIN_VAL:
+            skipped.append({"name": c["name"], "why": "latest 13F below $500M"})
+            continue
+        rq = fund_returns(h, fg)
+        if not all(q in rq for q in q5):
+            skipped.append({"name": c["name"], "why": "13F missing for %d of the last 20 quarters" % sum(q not in rq for q in q5)})
+            continue
+        s = stats(rq)
+        s["beat"] = sum(1 for i in range(BLOCKS) if s["blocks"][i] > bs["XBI"]["blocks"][i])
+        s["consistent"] = s["a5"] > bs["XBI"]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
+        s["coverage"] = statistics.median(rq[q][2] for q in q5)
+        s["quarters"] = [[q, rq[q][0], rq[q][1]] for q in q5]
+        rows.append({"cik": cik, "name": c["name"], "manager": c.get("manager", ""), **s})
+    rows.sort(key=lambda r: -r["a5"])
+    top = [r for r in rows if r["consistent"]][:SHOW]
+    st = state()
+    st["final"] = [r["cik"] for r in top]
+    save_state(st)
+    funds = []
+    for i, r in enumerate(top, 1):
+        h = holdings(r["cik"])
+        pf = portfolio(r["cik"], h, fg, latest)
+        funds.append({**r, "rank": i, "pf": pf})
+    # accumulation across the top funds, latest 13F quarter
+    acc = {}
+    for f in funds:
+        for x in f["pf"]["rows"]:
+            a = acc.setdefault(x["cu"][:6] + (x["t"] or x["n"]), {"t": x["t"], "n": x["n"], "new": [], "add": [], "trim": [],
+                                                                  "hold": [], "dv": 0.0, "v": 0.0, "qpx": x["qpx"],
+                                                                  "px": x["px"], "since": x["since"], "w": []})
+            a["v"] += x["v"]
+            a["w"].append(x["w"])
+            if x["a"] in ("new", "add", "trim"):
+                a[x["a"]].append(f["name"])
+            else:
+                a["hold"].append(f["name"])
+            a["dv"] += x["dv"]
+    intel = []
+    for a in acc.values():
+        buyers = len(a["new"]) + len(a["add"])
+        if buyers < 2 or a["dv"] <= 0:
+            continue
+        intel.append({**a, "buyers": buyers, "holders": len(a["new"]) + len(a["add"]) + len(a["trim"]) + len(a["hold"]),
+                      "w": max(a["w"]), "fresh": a["since"] is not None and a["since"] <= RUNUP})
+    intel.sort(key=lambda a: (-a["buyers"], -a["dv"]))
+    period = max((f["pf"]["period"] for f in funds), default="")
+    since = {t: (lambda p0, p1: (p1[0] / p0[0] - 1) if p0[0] and p1[0] else None)(close_on(t, period), close_on(t, "9999"))
+             for t in ("XBI", "SPY")}
+    out = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "last_q": LAST_Q, "q5": [q5[0], q5[-1]],
+           "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_since": since,
+           "funds": funds, "others": [{k: r[k] for k in ("name", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
+                                      if r not in top], "skipped": skipped, "intel": intel[:40],
+           "n_candidates": len(candidates()), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP}}
+    OUT.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: None))
+    print("funds:", len(rows), "with a 5-year record;", sum(r["consistent"] for r in rows), "consistent; shown", len(funds),
+          "| skipped", len(skipped), "| accumulated by 2+ funds:", len(intel))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("step", choices=["collect", "prices", "build"])
+    ap.add_argument("--minutes", type=float, default=40)
+    ap.add_argument("--td", type=int, default=300)
+    a = ap.parse_args()
+    D.mkdir(parents=True, exist_ok=True)
+    if a.step == "collect":
+        collect(a.minutes)
+    elif a.step == "prices":
+        prices(a.td)
+    else:
+        build()

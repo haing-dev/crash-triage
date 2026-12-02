@@ -203,6 +203,9 @@ def main():
     (SITE / "private").mkdir()
     for k in PRIVATE:                                        # served only to the owner by the Worker (worker/worker.js)
         (SITE / "private" / f"{k}.json").write_text(json.dumps({"updated": updated, "kinds": {k: kinds[k]}}, separators=(",", ":")))
+    fj = DATA / "funds" / "funds.json"                       # top biotech investors (pipeline/funds.py), owner only
+    if fj.exists():
+        shutil.copy(fj, SITE / "private" / "funds.json")
     v = time.strftime("%Y%m%d%H%M", time.gmtime())          # new file names each build: browsers never keep old code
     idx = SITE / "index.html"
     idx.write_text(idx.read_text().replace('href="style.css"', f'href="style.css?v={v}"').replace('src="app.js"', f'src="app.js?v={v}"'))

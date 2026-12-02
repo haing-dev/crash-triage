@@ -120,3 +120,12 @@ form.login input{min-width:0;width:100%;font-size:16px}
 form.login .err{font-size:14px;color:var(--red)}
 
 .tp{color:var(--eblue);font-weight:700;margin-top:3px;white-space:nowrap}
+
+/* top biotech investors */
+table.fund{min-width:960px}
+.fund tr.go{cursor:pointer}
+.fund .up{color:var(--eblue)}.fund .dn{color:var(--red)}
+.act{font-weight:700;white-space:nowrap}
+.tag{display:inline-block;font-size:11px;font-weight:700;color:var(--eblue);border:1px solid var(--eblue);padding:1px 6px;white-space:nowrap}
+.wbar{height:4px;background:var(--g-pale);margin-top:4px;min-width:80px}.wbar i{display:block;height:4px;background:var(--deep)}
+.owner a#fl{color:var(--black);font-weight:700}.owner a#fl.on{color:var(--eblue)}

@@ -181,12 +181,18 @@ function viewLogin(){
 }
 function ownerLinks(){
   document.querySelectorAll(".kind button").forEach(b => b.hidden = !D.kinds[b.dataset.kind]);
-  $("#owner").innerHTML = OWNER ? `<a href="/owner/logout">Log out</a>` : `<a href="#/login">Owner login</a>`;
+  $("#owner").innerHTML = (FUNDS ? `<a id="fl" href="#/funds">Top biotech investors</a> · ` : "") + (OWNER ? `<a href="/owner/logout">Log out</a>` : `<a href="#/login">Owner login</a>`);
 }
 
 function route(){
   hideTip();
   let h = (location.hash || "#/").slice(2);
+  if (h.startsWith("funds")) { document.querySelectorAll(".kind button,nav a").forEach(b => b.classList.remove("on"));
+    $("#fl")?.classList.add("on");
+    if (!FUNDS) { location.hash = "#/login"; return; }
+    document.title = "Top biotech investors"; const c = h.split("/")[1];
+    c ? viewFund(c) : viewFunds(); scrollTo(0, 0); return; }
+  $("#fl")?.classList.remove("on");
   if (h.startsWith("login")) { document.querySelectorAll(".kind button,nav a").forEach(b => b.classList.remove("on")); viewLogin(); return; }
   if (!/^(crash|slide)(\/|$)/.test(h)) h = "crash/" + h;
   const [kind, ...rest] = h.split("/"), view = rest[0] || "screener";
@@ -206,9 +212,72 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(async d => {
     try { const r = await fetch(`private/${k}.json`, {cache: "no-store", credentials: "same-origin"});
       if (r.ok) { Object.assign(D.kinds, (await r.json()).kinds); OWNER = true; } } catch (e) {}
   }
+  try { const r = await fetch("private/funds.json", {cache: "no-store", credentials: "same-origin"}); if (r.ok) { FUNDS = await r.json(); OWNER = true; } } catch (e) {}
   Object.values(D.kinds).forEach(k => k.items.sort((a,b) => b.date.localeCompare(a.date)));
   document.querySelectorAll(".kind button").forEach(b => b.onclick = () => { location.hash = `#/${b.dataset.kind}`; });
   ownerLinks();
   $("#foot").textContent = `Updated ${d.updated}. Data: SEC EDGAR (filings, XBRL, Form 4, 13F), FINRA short interest and prices via Massive, ClinicalTrials.gov, Twelve Data, Tiingo. Not investment advice.`;
   addEventListener("hashchange", route); route();
 }).catch(() => $("#app").innerHTML = `<p class="empty">Could not load data.</p>`);
+
+/* ------------------------------------------------------------------ top biotech investors (owner only: private/funds.json)
+   Routes #/funds (accumulation + ranking) and #/funds/<cik> (portfolio). Data: pipeline/funds.py */
+let FUNDS = null;
+const p1 = (v, d = 0) => v == null ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(d)}%`;
+const big = v => v == null ? "–" : v >= 1e9 ? `$${(v/1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v/1e6).toFixed(0)}M` : `$${(v/1e3).toFixed(0)}K`;
+const shs = v => v == null ? "–" : v >= 1e6 ? `${(v/1e6).toFixed(1)}M` : v >= 1e3 ? `${(v/1e3).toFixed(0)}K` : `${Math.round(v)}`;
+const qlab = d => d ? `Q${Math.ceil(+d.slice(5,7) / 3)} ${d.slice(0,4)}` : "";
+const sgn = v => v == null ? "" : v > 0 ? "up" : v < 0 ? "dn" : "";
+function actCell(x){
+  if (x.a === "new") return `<span class="act up">New</span> <span class="muted sm">${big(x.dv)}</span>`;
+  if (x.a === "same" || x.chg == null) return `<span class="muted">No change</span>`;
+  return `<span class="act ${x.a === "add" ? "up" : "dn"}">${x.a === "add" ? "↑" : "↓"} ${p1(x.chg)}</span> <span class="muted sm">${x.dv >= 0 ? "+" : "−"}${big(Math.abs(x.dv))}</span>`;
+}
+function viewFunds(){
+  const F = FUNDS, b = F.bench, X = b.XBI, S = b.SPY;
+  const intel = F.intel.slice(0, 25);
+  $("#app").innerHTML = `
+  <div class="toprow"><div><h1>Top biotech investors</h1><div class="muted">The ${F.funds.length} US biotech funds with the highest 5-year return (${qlab(F.q5[0])}–${qlab(F.q5[1])}) that beat both XBI and the S&P 500 over 5 years and XBI in at least ${F.rule.min_blocks} of 5 years. Return = each fund's 20 largest 13F positions at the start of each quarter, value-weighted, quarters chained (HedgeFollow's method).</div></div></div>
+  <section class="card"><h4>Accumulated this quarter</h4>
+   <div class="metric">${qlab(F.period)} 13F filings: stocks two or more of these funds opened or added to, most buyers first. Since the quarter end XBI ${p1(F.bench_since.XBI)}, S&P 500 ${p1(F.bench_since.SPY)}. <span class="tag">Not run up</span> = at most +${F.rule.runup*100}% since the quarter end.</div>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">Funds buying</th><th>Who</th><th class="r">Added</th><th class="r">Funds holding</th><th class="r">Largest weight</th><th class="r">Quarter-end price</th><th class="r">Latest</th><th class="r">Since quarter end</th><th></th></tr></thead>
+   <tbody>${intel.map(a => `<tr><td><b>${esc(a.t || "–")}</b><div class="muted sm">${esc(a.n)}</div></td><td class="r num">${a.buyers}</td>
+     <td class="sm">${a.new.length ? `<div><span class="act up">New</span> ${esc(a.new.join(", "))}</div>` : ""}${a.add.length ? `<div><span class="act up">Added</span> ${esc(a.add.join(", "))}</div>` : ""}</td>
+     <td class="r">${big(a.dv)}</td><td class="r">${a.holders}</td><td class="r">${(a.w*100).toFixed(1)}%</td><td class="r">${a.qpx ? "$" + a.qpx.toFixed(2) : "–"}</td><td class="r">${a.px ? "$" + a.px.toFixed(2) : "–"}</td>
+     <td class="r num ${sgn(a.since)}">${p1(a.since)}</td><td>${a.fresh ? `<span class="tag">Not run up</span>` : ""}</td></tr>`).join("") || `<tr><td colspan="10" class="empty">No stock was bought by two or more of these funds.</td></tr>`}</tbody></table></div></section>
+  <section class="card"><h4>Ranking</h4>
+   <div class="metric">Click a fund for its current portfolio. Benchmarks over the same quarters: XBI ${p1(X.a5,1)}/yr over 5 years, ${p1(X.a3,1)}/yr over 3; S&P 500 ${p1(S.a5,1)}/yr, ${p1(S.a3,1)}/yr.</div>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year Return</th><th class="r">Per Year</th><th class="r">Vs XBI</th><th class="r">Years Ahead of XBI</th><th class="r">3-Year, Per Year</th><th class="r">Equal-Weight 5y, Per Year</th><th class="r">Last Quarter</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
+   <tbody>${F.funds.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">${f.rank}</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
+     <td class="r num up">${p1(f.c5)}</td><td class="r">${p1(f.a5,1)}</td><td class="r">${p1(f.a5 - X.a5,1).replace("%"," pts")}</td>
+     <td class="r" title="${esc(f.blocks.map((v,i) => `Year ${i+1}: ${p1(v)} (XBI ${p1(X.blocks[i])})`).join("\n"))}">${f.beat} of 5</td>
+     <td class="r">${p1(f.a3,1)}</td><td class="r">${p1(f.e5,1)}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div>
+   <div class="fnote">${F.n_candidates} US biotech funds were checked${F.source ? ` (${esc(F.source)})` : ""}; funds below $500M of 13F value left out. ${F.others.filter(o => !o.consistent).length} with a 5-year record did not beat the market consistently${F.skipped.length ? `; ${F.skipped.length} lack 5 years of 13F filings` : ""}. 13F filings show US long positions only, up to 45 days late: not the funds' own returns. Prices to ${esc(F.latest || F.updated.slice(0,10))}.</div></section>`;
+  document.querySelectorAll("tr.go").forEach(r => r.onclick = () => { location.hash = `#/funds/${r.dataset.cik}`; });
+}
+function viewFund(cik){
+  const f = FUNDS.funds.find(x => x.cik === cik);
+  if (!f) { location.hash = "#/funds"; return; }
+  const pf = f.pf, X = FUNDS.bench.XBI;
+  let n = 25;
+  const draw = () => {
+    $("#hold").innerHTML = pf.rows.slice(0, n).map(x => `<tr><td><b>${esc(x.t || "–")}</b><div class="muted sm">${esc(x.n)}</div></td>
+      <td class="r"><span class="num">${(x.w*100).toFixed(2)}%</span><div class="wbar"><i style="width:${Math.min(100, x.w / pf.rows[0].w * 100)}%"></i></div></td>
+      <td>${actCell(x)}</td><td class="r">${shs(x.sh)}</td><td class="r">${big(x.v)}</td>
+      <td class="r" title="Shares added each quarter priced at that quarter-end's 13F price; held since ${esc(qlab(x.first))}">${x.cost ? "$" + x.cost.toFixed(2) : "–"} <span class="num ${sgn(x.pl)}">${p1(x.pl, 1)}</span></td>
+      <td class="r">${x.px ? "$" + x.px.toFixed(2) : "–"}</td><td class="r ${sgn(x.since)}">${p1(x.since, 1)}</td></tr>`).join("");
+    $("#hm").innerHTML = pf.rows.length > n ? `<button id="hb">Show all ${pf.rows.length}</button>` : "";
+    if (pf.rows.length > n) $("#hb").onclick = () => { n = pf.rows.length; draw(); };
+  };
+  $("#app").innerHTML = `
+  <div class="toprow"><div><div class="sm"><a href="#/funds">← Top biotech investors</a></div><h1>${esc(f.name)}</h1>
+   <div class="muted">${f.manager ? esc(f.manager) + " · " : ""}Rank ${f.rank} · ${qlab(pf.period)} 13F filed ${esc(pf.filed)} · ${big(pf.value)} in ${pf.n} US positions</div></div></div>
+  <div class="tiles"><div class="hl"><b>${p1(f.c5)}</b><span>5-year return (${p1(f.a5,1)}/yr)</span></div><div><b>${p1(f.a5 - X.a5,1).replace("%","")}</b><span>points a year ahead of XBI</span></div>
+   <div><b>${f.beat} of 5</b><span>years ahead of XBI</span></div><div><b>${p1(f.a3,1)}</b><span>3-year return per year</span></div></div>
+  <section class="card"><h4>Holdings, ${qlab(pf.period)}</h4><div class="metric">By share of the portfolio. Activity vs ${qlab(pf.prev)}. P&L = latest close vs estimated average cost.</div>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">% of Portfolio</th><th>Latest Activity</th><th class="r">Shares</th><th class="r">Value at Quarter End</th><th class="r">Est. Cost & P&L</th><th class="r">Latest Price</th><th class="r">Since Quarter End</th></tr></thead>
+   <tbody id="hold"></tbody></table></div><div class="more" id="hm"></div></section>
+  ${pf.sold.length ? `<section class="card"><h4>Sold out in ${qlab(pf.period)}</h4><div class="metric">${pf.sold.map(s => `<b>${esc(s.t || s.n)}</b> <span class="muted">${big(s.v)}</span>`).join(" · ")}</div></section>` : ""}
+  <div class="fnote">From the fund's 13F filings (SEC): US long positions, options left out, filed up to 45 days after the quarter. Costs are estimates.</div>`;
+  draw();
+}
