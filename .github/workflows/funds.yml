@@ -14,7 +14,7 @@ jobs:
   run:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,8 +28,8 @@ jobs:
           cd pipeline
           run() { set +e; python funds.py "$@" > ../funds.log 2>&1; rc=$?; set -e; tail -25 ../funds.log | sed "s/^/::notice::$1: /"; \
                   if [ $rc -ne 0 ]; then tail -40 ../funds.log | sed 's/^/::error::/'; exit 1; fi; }
-          run collect --minutes 15 --figi 20
-          run prices --td 110
+          run collect --minutes 10 --figi 22
+          run prices --td 350
           run build
           run collect --minutes 8 --figi 4      # older 13Fs of the funds shown (cost estimates)
           run build

@@ -176,7 +176,7 @@ def figi(t_end):
         if p.name.startswith("_"):
             continue
         for r in json.loads(p.read_text())["rows"]:
-            if r[0] not in have:
+            if r[0] not in have or have[r[0]].get("v") != 2:
                 need.add(r[0])
     need = sorted(need)
     print("CUSIPs to map:", len(need))
@@ -186,7 +186,7 @@ def figi(t_end):
         if time.time() > t_end:
             break
         chunk = need[i:i + size]
-        body = json.dumps([{"idType": "ID_CUSIP", "idValue": c} for c in chunk]).encode()
+        body = json.dumps([{"idType": "ID_CUSIP", "idValue": c, "exchCode": "US"} for c in chunk]).encode()
         h = {"Content-Type": "application/json"}
         if FIGI_KEY:
             h["X-OPENFIGI-APIKEY"] = FIGI_KEY
@@ -198,10 +198,10 @@ def figi(t_end):
             time.sleep(20)
             continue
         for c, x in zip(chunk, res):
-            data = x.get("data") or []
-            us = [d for d in data if d.get("exchCode") == "US"] or data
-            d = us[0] if us else {}
-            have[c] = {"t": d.get("ticker", ""), "n": d.get("name", ""), "k": d.get("securityType2") or d.get("securityType", "")}
+            data = [d for d in (x.get("data") or []) if d.get("exchCode") == "US"]     # US composite listing only
+            d = data[0] if data else {}
+            have[c] = {"t": d.get("ticker", ""), "n": d.get("name", ""), "k": d.get("securityType2") or d.get("securityType", ""),
+                       "v": 2}
         FIGI.write_text(json.dumps(have, separators=(",", ":"), sort_keys=True))
         time.sleep(gap)
 
@@ -236,12 +236,14 @@ def security(cusip, fg):
     u, by_t, by6 = uni_maps()
     f = fg.get(cusip) or {}
     t = (f.get("t") or "").upper().replace("/", ".")
+    if f.get("v") != 2 and not re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", t):
+        t = ""                                  # old mapping that picked a foreign listing
     if t in ("SPY", "XBI"):
         return t, t, f.get("n", t)
     cik = by_t.get(t) if t else None
     if not cik and cusip[:6] in by6:
         cik = by6[cusip[:6]]
-    if cik and (DATA / "prices" / f"{cik}.csv").exists():
+    if cik and cik in u and (DATA / "prices" / f"{cik}.csv").exists():
         return cik, (u[cik].get("ticker") or t), (u[cik].get("name") or f.get("n", ""))
     if t:
         return "T:" + t, t, f.get("n", "")
