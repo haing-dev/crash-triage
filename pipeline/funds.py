@@ -132,7 +132,7 @@ def parse_table(b, filed):
     return list(agg.values())
 
 
-def collect(minutes):
+def collect(minutes, figi_minutes=15):
     t_end = time.time() + minutes * 60
     st = state()
     done = st.setdefault("lists", {})
@@ -166,7 +166,7 @@ def collect(minutes):
                 continue
             p.write_text(json.dumps({"period": rd, "filed": fd, "accession": acc, "rows": rows}, separators=(",", ":")))
             print(c["name"][:30], rd, len(rows), "positions")
-    figi(t_end)
+    figi(time.time() + figi_minutes * 60)
 
 
 def figi(t_end):
@@ -328,8 +328,12 @@ def prices(td_budget):
     if MK:
         for back in range(0, 6):
             d = (date.today() - timedelta(days=back)).isoformat()
-            j = get(f"https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{d}?adjusted=true&apiKey={MK}",
-                    headers={"User-Agent": "crash-triage"}) or {}
+            try:
+                j = get(f"https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{d}?adjusted=true&apiKey={MK}",
+                        headers={"User-Agent": "crash-triage"}, tries=2) or {}
+            except Exception as e:  # noqa: BLE001
+                print("massive", d, str(e)[:80])
+                j = {}
             res = j.get("results") or []
             if len(res) > 1000:
                 (D / "latest.json").write_text(json.dumps({"date": d, "close": {r["T"]: r["c"] for r in res if r.get("c")}},
@@ -545,10 +549,11 @@ if __name__ == "__main__":
     ap.add_argument("step", choices=["collect", "prices", "build"])
     ap.add_argument("--minutes", type=float, default=40)
     ap.add_argument("--td", type=int, default=300)
+    ap.add_argument("--figi", type=float, default=15)
     a = ap.parse_args()
     D.mkdir(parents=True, exist_ok=True)
     if a.step == "collect":
-        collect(a.minutes)
+        collect(a.minutes, a.figi)
     elif a.step == "prices":
         prices(a.td)
     else:
