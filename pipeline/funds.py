@@ -564,10 +564,30 @@ def build():
         return {"c5": c5, "a5": ann(c5, 5), "e5": ann(chain(e5), 5), "c3": c3, "a3": ann(c3, 3), "e3": ann(chain(e3), 3),
                 "blocks": blocks, "lastq": r5[-1]}
     bs = {t: stats({q: (bench[t][q], bench[t][q], 1) for q in qs}) for t in bench}
-    rows, skipped = [], []
+    rows, skipped, honor = [], [], []
     for c in candidates():
         cik = c["cik"].zfill(10)
         h = holdings(cik)
+        if c.get("type") == "honorary":                  # shown whatever their record: own section, rank "H"
+            if not h:
+                continue
+            rq = fund_returns(h, fg)
+            have = [q for q in qs if q in rq]
+            e = {"cik": cik, "name": c["name"], "manager": c.get("manager", ""), "type": "honorary", "rank": "H",
+                 "since": have[0] if have else None, "c5": None, "a5": None, "c3": None, "a3": None, "beat": None}
+            if all(q in rq for q in q5):
+                s = stats(rq)
+                e.update({k: s[k] for k in ("c5", "a5", "e5", "c3", "a3", "e3", "blocks", "lastq")})
+                e["beat"] = sum(1 for i in range(BLOCKS) if s["blocks"][i] > bs["XBI"]["blocks"][i])
+            elif all(q in rq for q in q3):
+                r3 = [rq[q][0] for q in q3]
+                e.update({"c3": chain(r3), "a3": ann(chain(r3), 3), "lastq": r3[-1]})
+            if have:
+                cs = chain([rq[q][0] for q in have])
+                e.update({"cs": cs, "as": ann(cs, len(have) / 4), "ns": len(have)})
+            e["coverage"] = statistics.median(rq[q][2] for q in have) if have else None
+            honor.append(e)
+            continue
         if not h or sum(r[3] for r in h[max(h)]["rows"]) < MIN_VAL:
             skipped.append({"name": c["name"], "why": "latest 13F below $500M"})
             continue
@@ -584,22 +604,27 @@ def build():
     rows.sort(key=lambda r: -r["a5"])
     top = [r for r in rows if r["consistent"] and r["type"] != "venture"][:SHOW]   # venture firms: listed, not ranked
     st = state()
-    st["final"] = [r["cik"] for r in top]
+    st["final"] = [r["cik"] for r in top] + [e["cik"] for e in honor]
     save_state(st)
     funds = []
     for i, r in enumerate(top, 1):
         h = holdings(r["cik"])
         pf = portfolio(r["cik"], h, fg, latest)
         funds.append({**r, "rank": i, "pf": pf})
+    for e in honor:
+        e["pf"] = portfolio(e["cik"], holdings(e["cik"]), fg, latest)
     # accumulation across the top funds, latest 13F quarter
+    period = max((f["pf"]["period"] for f in funds), default="")      # honorary funds may lag; the top funds set the quarter
     acc = {}
-    for f in funds:
+    for f in funds + [e for e in honor if e["pf"]["period"] == period]:
         for x in f["pf"]["rows"]:
             a = acc.setdefault(x["cu"][:6] + (x["t"] or x["n"]), {"t": x["t"], "n": x["n"], "new": [], "add": [], "trim": [],
                                                                   "hold": [], "dv": 0.0, "v": 0.0, "qpx": x["qpx"],
                                                                   "px": x["px"], "since": x["since"], "w": []})
             a["v"] += x["v"]
             a["w"].append(x["w"])
+            if x["a"] in ("new", "add"):
+                a.setdefault("by", []).append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"], "a": x["a"]})
             if x["a"] in ("new", "add", "trim"):
                 a[x["a"]].append(f["name"])
             else:
@@ -610,17 +635,17 @@ def build():
         buyers = len(a["new"]) + len(a["add"])
         if buyers < 2 or a["dv"] <= 0:
             continue
+        a["by"] = sorted(a.get("by", []), key=lambda b: -b["w"])          # biggest conviction first
         intel.append({**a, "buyers": buyers, "holders": len(a["new"]) + len(a["add"]) + len(a["trim"]) + len(a["hold"]),
                       "w": max(a["w"]), "fresh": a["since"] is not None and a["since"] <= RUNUP})
     intel.sort(key=lambda a: (-a["buyers"], -a["dv"]))
-    period = max((f["pf"]["period"] for f in funds), default="")
     since = {t: (lambda p0, p1: (p1[0] / p0[0] - 1) if p0[0] and p1[0] else None)(close_on(t, period), close_on(t, "9999"))
              for t in ("XBI", "SPY")}
     out = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "last_q": LAST_Q, "q5": [q5[0], q5[-1]],
            "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_since": since,
-           "funds": funds, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
+           "funds": funds, "honorary": honor, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
                                       if r not in top], "skipped": skipped, "intel": intel[:40],
-           "n_candidates": len(candidates()), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP}}
+           "n_candidates": sum(1 for c in candidates() if c.get("type") != "honorary"), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP}}
     OUT.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: None))
     print("funds:", len(rows), "with a 5-year record;", sum(r["consistent"] for r in rows), "consistent; shown", len(funds),
           "| skipped", len(skipped), "| accumulated by 2+ funds:", len(intel))

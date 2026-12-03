@@ -233,30 +233,46 @@ function actCell(x){
   if (x.a === "same" || x.chg == null) return `<span class="muted">No change</span>`;
   return `<span class="act ${x.a === "add" ? "up" : "dn"}">${x.a === "add" ? "↑" : "↓"} ${p1(x.chg)}</span> <span class="muted sm">${x.dv >= 0 ? "+" : "−"}${big(Math.abs(x.dv))}</span>`;
 }
+const ord = n => n === "H" ? "H" : n + (["th","st","nd","rd"][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)] || "th");
+const short = n => n.replace(/,?\s+(L\.?L\.?C\.?|L\.?P\.?|Inc\.?|Ltd\.?|LLC|LP)\.?$/i, "").replace(/,?\s+(L\.?L\.?C\.?|L\.?P\.?)\.?$/i, "")
+  .replace(/\s+(Funds Management|Capital Management|Asset Management|Management Company|Management|Advisors|Advisers|Partners|Investments|Funds)$/i, "").replace(/,$/, "");
+let ISORT = 0;                                            // 0 = most buyers, 1 = since quarter end high to low, -1 = low to high
+function intelRows(list){
+  const L = list.slice();
+  if (ISORT) L.sort((x, y) => ISORT * (((y.since ?? -9) - (x.since ?? -9))));
+  return L.map(a => `<tr><td><b>${esc(a.t || "–")}</b><div class="muted sm">${esc(a.n)}</div></td><td class="r num">${a.buyers}</td>
+     <td class="sm">${(a.by || []).map(b => `<div><a href="#/funds/${b.cik}">${esc(short(b.f))}</a> <span class="tag" title="${b.r === "H" ? "Honorary mention" : "Rank in the table below"}">${ord(b.r)}</span> <b>${(b.w*100).toFixed(1)}%</b>${b.a === "new" ? ` <span class="muted">new</span>` : ""}</div>`).join("")}</td>
+     <td class="r">${a.qpx ? "$" + a.qpx.toFixed(2) : "–"}</td><td class="r">${a.px ? "$" + a.px.toFixed(2) : "–"}</td>
+     <td class="r num ${sgn(a.since)}">${p1(a.since)}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">No stock was bought by two or more of these funds.</td></tr>`;
+}
 function viewFunds(){
-  const F = FUNDS, b = F.bench, X = b.XBI, S = b.SPY;
-  const intel = F.intel.slice(0, 25);
+  const F = FUNDS, b = F.bench, X = b.XBI, S = b.SPY, H = F.honorary || [];
+  const intel = F.intel;
   $("#app").innerHTML = `
-  <div class="toprow"><div><h1>Top biotech investors</h1><div class="muted">The ${F.funds.length} US biotech funds with the highest 5-year return (${qlab(F.q5[0])}–${qlab(F.q5[1])}) that beat both XBI and the S&P 500 over 5 years and XBI in at least ${F.rule.min_blocks} of 5 years. Return = each fund's 20 largest 13F positions at the start of each quarter, value-weighted, quarters chained (HedgeFollow's method).</div></div></div>
+  <div class="toprow"><div><h1>Top biotech investors</h1><div class="muted">The ${F.funds.length} US biotech funds with the highest 5-year return (${qlab(F.q5[0])}–${qlab(F.q5[1])}) that beat both XBI and the S&P 500 over 5 years and XBI in at least ${F.rule.min_blocks} of 5 years. Return = each fund's 20 largest 13F positions at the start of each quarter, weighted by the manager's own allocation (each position's share of those 20), 20 quarters chained: HedgeFollow's method over 5 years instead of 3.</div></div></div>
   <section class="card"><h4>Accumulated this quarter</h4>
-   <div class="metric">${qlab(F.period)} 13F filings: stocks two or more of these funds opened or added to, most buyers first. Since the quarter end XBI ${p1(F.bench_since.XBI)}, S&P 500 ${p1(F.bench_since.SPY)}. <span class="tag">Not run up</span> = at most +${F.rule.runup*100}% since the quarter end.</div>
-   <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">Funds buying</th><th>Who</th><th class="r">Added</th><th class="r">Funds holding</th><th class="r">Largest weight</th><th class="r">Quarter-end price</th><th class="r">Latest</th><th class="r">Since quarter end</th><th></th></tr></thead>
-   <tbody>${intel.map(a => `<tr><td><b>${esc(a.t || "–")}</b><div class="muted sm">${esc(a.n)}</div></td><td class="r num">${a.buyers}</td>
-     <td class="sm">${a.new.length ? `<div><span class="act up">New</span> ${esc(a.new.join(", "))}</div>` : ""}${a.add.length ? `<div><span class="act up">Added</span> ${esc(a.add.join(", "))}</div>` : ""}</td>
-     <td class="r">${big(a.dv)}</td><td class="r">${a.holders}</td><td class="r">${(a.w*100).toFixed(1)}%</td><td class="r">${a.qpx ? "$" + a.qpx.toFixed(2) : "–"}</td><td class="r">${a.px ? "$" + a.px.toFixed(2) : "–"}</td>
-     <td class="r num ${sgn(a.since)}">${p1(a.since)}</td><td>${a.fresh ? `<span class="tag">Not run up</span>` : ""}</td></tr>`).join("") || `<tr><td colspan="10" class="empty">No stock was bought by two or more of these funds.</td></tr>`}</tbody></table></div></section>
+   <div class="metric">${qlab(F.period)} 13F filings: stocks two or more of these funds (honorary mentions included) opened or added to. Funds listed by conviction: the stock's share of each fund's current portfolio, largest first; the tag is the fund's rank below (H = honorary mention). Since the quarter end XBI ${p1(F.bench_since.XBI)}, S&P 500 ${p1(F.bench_since.SPY)}.</div>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">Funds buying</th><th>Fund, rank, allocation</th><th class="r">Quarter-end price</th><th class="r">Latest</th><th class="r sortable" id="isort" title="Click to sort">Since quarter end ${ISORT === 1 ? "▼" : ISORT === -1 ? "▲" : "⇅"}</th></tr></thead>
+   <tbody id="intel">${intelRows(intel)}</tbody></table></div></section>
   <section class="card"><h4>Ranking</h4>
    <div class="metric">Click a fund for its current portfolio. Benchmarks over the same quarters: XBI ${p1(X.a5,1)}/yr over 5 years, ${p1(X.a3,1)}/yr over 3; S&P 500 ${p1(S.a5,1)}/yr, ${p1(S.a3,1)}/yr.</div>
-   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year Return</th><th class="r">Per Year</th><th class="r">Vs XBI</th><th class="r">Years Ahead of XBI</th><th class="r">3-Year, Per Year</th><th class="r">Equal-Weight 5y, Per Year</th><th class="r">Last Quarter</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year Return (allocation-weighted)</th><th class="r">Per Year</th><th class="r">Vs XBI</th><th class="r">Years Ahead of XBI</th><th class="r">3-Year, Per Year</th><th class="r">Equal-Weight 5y, Per Year</th><th class="r">Last Quarter</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
    <tbody>${F.funds.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">${f.rank}</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
      <td class="r num up">${p1(f.c5)}</td><td class="r">${p1(f.a5,1)}</td><td class="r">${p1(f.a5 - X.a5,1).replace("%"," pts")}</td>
      <td class="r" title="${esc(f.blocks.map((v,i) => `Year ${i+1}: ${p1(v)} (XBI ${p1(X.blocks[i])})`).join("\n"))}">${f.beat} of 5</td>
      <td class="r">${p1(f.a3,1)}</td><td class="r">${p1(f.e5,1)}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div>
-   <div class="fnote">${F.n_candidates} US biotech funds were checked${F.source ? ` (${esc(F.source)})` : ""}; funds below $500M of 13F value left out. ${F.others.filter(o => !o.consistent && o.type !== "venture").length} with a 5-year record did not beat the market consistently${F.others.some(o => o.type === "venture") ? `; venture firms are not ranked (their 13F holds mostly stakes from their own private rounds): ${F.others.filter(o => o.type === "venture").map(o => esc(o.name)).join(", ")}` : ""}${F.skipped.length ? `; ${F.skipped.length} lack 5 years of 13F filings` : ""}. 13F filings show US long positions only, up to 45 days late: not the funds' own returns. Prices to ${esc(F.latest || F.updated.slice(0,10))}.</div></section>`;
+   <div class="fnote">${F.n_candidates} US biotech funds were checked${F.source ? ` (${esc(F.source)})` : ""}; funds below $500M of 13F value left out. ${F.others.filter(o => !o.consistent && o.type !== "venture").length} with a 5-year record did not beat the market consistently${F.others.some(o => o.type === "venture") ? `; venture firms are not ranked (their 13F holds mostly stakes from their own private rounds): ${F.others.filter(o => o.type === "venture").map(o => esc(o.name)).join(", ")}` : ""}${F.skipped.length ? `; ${F.skipped.length} lack 5 years of 13F filings` : ""}. 13F filings show US long positions only, up to 45 days late: not the funds' own returns. Prices to ${esc(F.latest || F.updated.slice(0,10))}.</div></section>
+  ${H.length ? `<section class="card"><h4>Honorary mentions</h4>
+   <div class="metric">Not ranked: followed for their biotech picks. Same return method; record shown over the quarters each has filed.</div>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year, Per Year</th><th class="r">Vs XBI</th><th class="r">3-Year, Per Year</th><th class="r">Since First 13F, Per Year</th><th class="r">Last Quarter</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
+   <tbody>${H.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">H</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
+     <td class="r">${p1(f.a5,1)}</td><td class="r">${f.a5 == null ? "–" : p1(f.a5 - X.a5,1).replace("%"," pts")}</td><td class="r">${p1(f.a3,1)}</td>
+     <td class="r" title="${f.since ? "From " + esc(qlab(f.since)) + ", " + f.ns + " quarters" : ""}">${p1(f.as,1)}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
   document.querySelectorAll("tr.go").forEach(r => r.onclick = () => { location.hash = `#/funds/${r.dataset.cik}`; });
+  $("#isort").onclick = () => { ISORT = ISORT === 1 ? -1 : 1; $("#isort").innerHTML = `Since quarter end ${ISORT === 1 ? "▼" : "▲"}`; $("#intel").innerHTML = intelRows(intel); };
 }
 function viewFund(cik){
-  const f = FUNDS.funds.find(x => x.cik === cik);
+  const f = FUNDS.funds.find(x => x.cik === cik) || (FUNDS.honorary || []).find(x => x.cik === cik);
   if (!f) { location.hash = "#/funds"; return; }
   const pf = f.pf, X = FUNDS.bench.XBI;
   let n = 25;
@@ -271,9 +287,9 @@ function viewFund(cik){
   };
   $("#app").innerHTML = `
   <div class="toprow"><div><div class="sm"><a href="#/funds">← Top biotech investors</a></div><h1>${esc(f.name)}</h1>
-   <div class="muted">${f.manager ? esc(f.manager) + " · " : ""}Rank ${f.rank} · ${qlab(pf.period)} 13F filed ${esc(pf.filed)} · ${big(pf.value)} in ${pf.n} US positions</div></div></div>
-  <div class="tiles"><div class="hl"><b>${p1(f.c5)}</b><span>5-year return (${p1(f.a5,1)}/yr)</span></div><div><b>${p1(f.a5 - X.a5,1).replace("%","")}</b><span>points a year ahead of XBI</span></div>
-   <div><b>${f.beat} of 5</b><span>years ahead of XBI</span></div><div><b>${p1(f.a3,1)}</b><span>3-year return per year</span></div></div>
+   <div class="muted">${f.manager ? esc(f.manager) + " · " : ""}${f.rank === "H" ? "Honorary mention" : "Rank " + f.rank} · ${qlab(pf.period)} 13F filed ${esc(pf.filed)} · ${big(pf.value)} in ${pf.n} US positions</div></div></div>
+  <div class="tiles">${f.a5 != null ? `<div class="hl"><b>${p1(f.c5)}</b><span>5-year return (${p1(f.a5,1)}/yr)</span></div><div><b>${p1(f.a5 - X.a5,1).replace("%","")}</b><span>points a year ahead of XBI</span></div>
+   <div><b>${f.beat} of 5</b><span>years ahead of XBI</span></div>` : `<div class="hl"><b>${p1(f.cs)}</b><span>since ${esc(qlab(f.since))} (${p1(f.as,1)}/yr)</span></div>`}<div><b>${p1(f.a3,1)}</b><span>3-year return per year</span></div></div>
   <section class="card"><h4>Holdings, ${qlab(pf.period)}</h4><div class="metric">By share of the portfolio. Activity vs ${qlab(pf.prev)}. P&L = latest close vs estimated average cost.</div>
    <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">% of Portfolio</th><th>Latest Activity</th><th class="r">Shares</th><th class="r">Value at Quarter End</th><th class="r">Est. Cost & P&L</th><th class="r">Latest Price</th><th class="r">Since Quarter End</th></tr></thead>
    <tbody id="hold"></tbody></table></div><div class="more" id="hm"></div></section>
