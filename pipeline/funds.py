@@ -42,6 +42,8 @@ OUT = D / "funds.json"
 HIST_FROM = "2013-06-30"                  # 13F information tables are XML from mid-2013
 WINDOW_FROM = "2020-12-31"                # first weights of the 5-year window (+ spare quarters)
 TOP, YEARS5, YEARS3, BLOCKS, MIN_BLOCKS, RUNUP, SHOW, MIN_VAL = 20, 20, 12, 5, 3, 0.20, 20, 5e8
+CONC_TOP, CONC_MIN = 5, 0.025            # concentrated positions: each fund's 5 largest, above 2.5% of its portfolio
+TD_DAY = 350                             # Twelve Data calls a day for this page across all runs (screener uses ~240 of 800)
 TD = os.environ.get("TWELVEDATA_API_KEY", "")
 MK = os.environ.get("MASSIVE_API_KEY", "")
 FIGI_KEY = os.environ.get("OPENFIGI_API_KEY", "")
@@ -348,11 +350,23 @@ def close_on(key, d):
     return (cs[i], ds[i]) if i >= 0 else (None, None)
 
 
+def units_fix(rows):
+    """Some filers keep reporting values in $ thousands after the 2023 switch to whole dollars (or the reverse):
+    a median implied price (value / shares) below $0.20 means thousands, above $2,000 means already multiplied."""
+    px = sorted(r[3] / r[4] for r in rows if r[4] > 0 and r[3] > 0)
+    if len(px) < 3:
+        return rows
+    m = px[len(px) // 2]
+    k = 1000.0 if m < 0.2 else (0.001 if m > 2000 else 1.0)
+    return rows if k == 1.0 else [[r[0], r[1], r[2], r[3] * k, r[4]] for r in rows]
+
+
 def holdings(cik):
     out = {}
     for p in sorted((F13 / cik).glob("*.json")):
         if not p.name.startswith("_"):
             j = json.loads(p.read_text())
+            j["rows"] = units_fix(j["rows"])
             out[j["period"]] = j
     return out
 
@@ -383,6 +397,10 @@ def prices(td_budget):
     st = state()
     pst = st.setdefault("prices", {})
     today = date.today().isoformat()
+    day = st.setdefault("td_used", {})
+    for k in [k for k in day if k != today]:
+        del day[k]
+    td_budget = min(td_budget, TD_DAY - day.get(today, 0))   # several runs a day in filing weeks share one budget
     used = 0
     for t in needed_tickers():
         if used >= td_budget or not TD:
@@ -393,6 +411,7 @@ def prices(td_budget):
             j = get(f"https://api.twelvedata.com/time_series?symbol={t}&interval=1day&start_date=2020-10-01"
                     f"&outputsize=5000&adjust=splits&apikey={TD}")
             used += 1
+            day[today] = day.get(today, 0) + 1
             if not j or j.get("status") != "ok":
                 pst[t] = "none:" + today
                 continue
@@ -506,6 +525,7 @@ def portfolio(cik, h, fg, latest):
             p["sh"], p["px"] = sh, px
     last, prev = ps[-1], (ps[-2] if len(ps) > 1 else None)
     prow = {r[0]: r for r in h[prev]["rows"]} if prev else {}
+    ptot = sum(r[3] for r in prow.values())
     rows = h[last]["rows"]
     tot = sum(r[3] for r in rows)
     out = []
@@ -522,7 +542,9 @@ def portfolio(cik, h, fg, latest):
         qpx = r[3] / r[4] if r[4] else None
         lp, ld = actual_px(k, t, latest)
         cost = pos.get(cu, {}).get("cost")
-        out.append({"t": t, "n": (nm or r[1])[:48], "cu": cu, "w": r[3] / tot if tot else 0, "v": r[3], "sh": r[4],
+        w = r[3] / tot if tot else 0
+        w0 = (p0[3] / ptot if ptot else 0) if p0 else 0
+        out.append({"t": t, "n": (nm or r[1])[:48], "cu": cu, "w": w, "w0": w0, "dw": w - w0, "v": r[3], "sh": r[4],
                     "a": act, "chg": chg, "dv": (r[4] - (p0[4] if p0 else 0)) * (qpx or 0),
                     "qpx": qpx, "px": lp, "cost": cost, "pl": (lp / cost - 1) if lp and cost else None,
                     "since": (lp / qpx - 1) if lp and qpx else None, "first": pos.get(cu, {}).get("first")})
@@ -532,8 +554,11 @@ def portfolio(cik, h, fg, latest):
             k, t, nm = security(cu, fg, p0[1])
             sold.append({"t": t, "n": (nm or p0[1])[:48], "v": p0[3]})
     sold.sort(key=lambda x: -x["v"])
+    have = [x for x in out if x["px"] and x["cost"]]
+    cost = sum(x["sh"] * x["cost"] for x in have)
+    pl = sum(x["sh"] * x["px"] for x in have) / cost - 1 if cost else None    # whole portfolio vs estimated cost
     return {"period": last, "prev": prev, "filed": h[last]["filed"], "value": tot, "n": len(rows), "rows": out,
-            "sold": sold[:25]}
+            "sold": sold[:25], "pl": pl, "pl_cov": (sum(x["v"] for x in have) / tot) if tot else None}
 
 
 LAST_Q = "9999-12-31"
@@ -624,7 +649,8 @@ def build():
             a["v"] += x["v"]
             a["w"].append(x["w"])
             if x["a"] in ("new", "add"):
-                a.setdefault("by", []).append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"], "a": x["a"]})
+                a.setdefault("by", []).append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"], "dw": x["dw"],
+                                               "a": x["a"]})
             if x["a"] in ("new", "add", "trim"):
                 a[x["a"]].append(f["name"])
             else:
@@ -639,12 +665,26 @@ def build():
         intel.append({**a, "buyers": buyers, "holders": len(a["new"]) + len(a["add"]) + len(a["trim"]) + len(a["hold"]),
                       "w": max(a["w"]), "fresh": a["since"] is not None and a["since"] <= RUNUP})
     intel.sort(key=lambda a: (-a["buyers"], -a["dv"]))
+    # top concentrated positions: each fund's 5 largest holdings above 2.5% of its portfolio, bought or not
+    conc = {}
+    for f in funds + [e for e in honor if e["pf"]["period"] == period]:
+        for x in sorted(f["pf"]["rows"], key=lambda x: -x["w"])[:CONC_TOP]:
+            if x["w"] <= CONC_MIN:
+                continue
+            c = conc.setdefault(x["cu"][:6] + (x["t"] or x["n"]), {"t": x["t"], "n": x["n"], "qpx": x["qpx"], "px": x["px"],
+                                                                   "since": x["since"], "by": []})
+            c["by"].append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"], "dw": x["dw"], "a": x["a"],
+                            "pl": x["pl"]})
+    conc = sorted(conc.values(), key=lambda c: (-len(c["by"]), -max(b["w"] for b in c["by"])))
+    for c in conc:
+        c["by"].sort(key=lambda b: -b["w"])
+        c["owners"] = len(c["by"])
     since = {t: (lambda p0, p1: (p1[0] / p0[0] - 1) if p0[0] and p1[0] else None)(close_on(t, period), close_on(t, "9999"))
              for t in ("XBI", "SPY")}
     out = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "last_q": LAST_Q, "q5": [q5[0], q5[-1]],
            "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_since": since,
            "funds": funds, "honorary": honor, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
-                                      if r not in top], "skipped": skipped, "intel": intel[:40],
+                                      if r not in top], "skipped": skipped, "intel": intel[:40], "conc": conc,
            "n_candidates": sum(1 for c in candidates() if c.get("type") != "honorary"), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP}}
     OUT.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: None))
     print("funds:", len(rows), "with a 5-year record;", sum(r["consistent"] for r in rows), "consistent; shown", len(funds),

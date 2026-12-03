@@ -3,7 +3,8 @@ name: funds
 # returns, ranking, portfolios and accumulation (pipeline/funds.py). The site build picks up data/funds/funds.json.
 on:
   schedule:
-    - cron: "17 14 * * *"
+    - cron: "17 14 * * *"                  # daily
+    - cron: "47 1,5,9,18,22 1-17 2,5,8,11 *"  # 13F filing weeks (deadline ~45 days after each quarter end): 5 more checks a day
   push:
     paths: ["pipeline/funds.py", "data/funds/candidates.csv", ".github/workflows/funds.yml"]
   workflow_dispatch:
