@@ -1,16 +1,17 @@
 name: funds
-# Top biotech investors page: 13F filings (SEC), CUSIP -> ticker (OpenFIGI), prices (Twelve Data, Massive), then
-# returns, ranking, portfolios and accumulation (pipeline/funds.py). The site build picks up data/funds/funds.json.
+# Fund Tracker site (two books: biotech, resources): 13F filings (SEC), CUSIP -> ticker (OpenFIGI), prices (Twelve Data,
+# Massive), then returns, ranking, portfolios and accumulation (pipeline/funds.py, FUNDS_BOOK=<book>).
+# fundsite.yml publishes data/funds/funds.json and data/funds_resources/funds.json.
 on:
   schedule:
     - cron: "17 14 * * *"                  # daily
     - cron: "47 1,5,9,18,22 1-17 2,5,8,11 *"  # 13F filing weeks (deadline ~45 days after each quarter end): 5 more checks a day
   push:
-    paths: ["pipeline/funds.py", "data/funds/candidates.csv", ".github/workflows/funds.yml"]
+    paths: ["pipeline/funds.py", "data/funds/candidates.csv", "data/funds_resources/candidates.csv", ".github/workflows/funds.yml"]
   workflow_dispatch:
 permissions:
   contents: write
-  actions: write              # start the site build after new data
+  actions: write              # start the fund site deploy after new data
 concurrency: { group: funds, cancel-in-progress: false }
 jobs:
   run:
@@ -28,20 +29,29 @@ jobs:
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
         run: |
           cd pipeline
-          run() { set +e; python funds.py "$@" > ../funds.log 2>&1; rc=$?; set -e; tail -25 ../funds.log | sed "s/^/::notice::$1: /"; \
+          run() { set +e; python funds.py "$@" > ../funds.log 2>&1; rc=$?; set -e; tail -25 ../funds.log | sed "s/^/::notice::$FUNDS_BOOK $1: /"; \
                   if [ $rc -ne 0 ]; then tail -40 ../funds.log | sed 's/^/::error::/'; exit 1; fi; }
-          run collect --minutes 10 --figi 22
-          run prices --td 350
+          export FUNDS_BOOK=biotech
+          run collect --minutes 8 --figi 15
+          run prices --td 150
           run build
-          run collect --minutes 8 --figi 4      # older 13Fs of the funds shown (cost estimates)
+          export FUNDS_BOOK=resources
+          run collect --minutes 25 --figi 20
+          run prices --td 300                   # one daily Twelve Data budget for both books (TD_DAY in funds.py)
+          run build
+          export FUNDS_BOOK=biotech
+          run collect --minutes 5 --figi 3      # older 13Fs of the funds shown (cost estimates)
+          run build
+          export FUNDS_BOOK=resources
+          run collect --minutes 8 --figi 3
           run build
       - if: always()
         run: |
           git config user.name "crash-triage-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/funds
+          git add data/funds data/funds_resources
           git commit -q -m "funds data [skip ci]" || true
           for i in 1 2 3 4 5 6; do git pull --rebase -q && git push -q && break; sleep $((i*9)); done
       - if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh workflow run site.yml --ref main || true
+        run: gh workflow run fundsite.yml --ref main || true

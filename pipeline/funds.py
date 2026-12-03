@@ -31,19 +31,28 @@ from datetime import date, timedelta
 
 from common import DATA, closes, get, universe
 
-D = DATA / "funds"
+# Books (tabs of the fund site): same method, own candidate funds, own sector benchmark. Pick with FUNDS_BOOK.
+BOOKS = {"biotech": {"dir": "funds", "bench": "XBI", "key": "XBI", "min_val": 5e8, "extra": []},
+         "resources": {"dir": "funds_resources", "bench": "XME", "key": "T:XME", "min_val": 2.5e8, "extra": ["XME", "GDX"]}}
+BOOK = os.environ.get("FUNDS_BOOK", "biotech")
+CFG = BOOKS[BOOK]
+D0 = DATA / "funds"                      # shared by all books: CUSIP map, prices, latest closes, Twelve Data budget
+D = DATA / CFG["dir"]                    # this book: candidates, 13F filings, state, output
 CAND = D / "candidates.csv"
 F13 = D / "13f"
-FIGI = D / "figi.json"
-PX = D / "prices"
-SECT = D / "sec_tickers.json"            # SEC company_tickers_exchange.json (public): name -> ticker fallback
+FIGI = D0 / "figi.json"
+PX = D0 / "prices"
+SECT = D0 / "sec_tickers.json"           # SEC company_tickers_exchange.json (public): name -> ticker fallback
+LATEST = D0 / "latest.json"
+TDB = D0 / "td_budget.json"              # Twelve Data calls used today, across books and runs
 STATE = D / "state.json"
 OUT = D / "funds.json"
 HIST_FROM = "2013-06-30"                  # 13F information tables are XML from mid-2013
 WINDOW_FROM = "2020-12-31"                # first weights of the 5-year window (+ spare quarters)
-TOP, YEARS5, YEARS3, BLOCKS, MIN_BLOCKS, RUNUP, SHOW, MIN_VAL = 20, 20, 12, 5, 3, 0.20, 20, 5e8
+TOP, YEARS5, YEARS3, BLOCKS, MIN_BLOCKS, RUNUP, SHOW = 20, 20, 12, 5, 3, 0.20, 20
+MIN_VAL = CFG["min_val"]
 CONC_TOP, CONC_MIN = 5, 0.025            # concentrated positions: each fund's 5 largest, above 2.5% of its portfolio
-TD_DAY = 350                             # Twelve Data calls a day for this page across all runs (screener uses ~240 of 800)
+TD_DAY = 450                             # Twelve Data calls a day for the fund site, all books and runs (screener uses ~240 of 800)
 TD = os.environ.get("TWELVEDATA_API_KEY", "")
 MK = os.environ.get("MASSIVE_API_KEY", "")
 FIGI_KEY = os.environ.get("OPENFIGI_API_KEY", "")
@@ -429,29 +438,37 @@ def needed_tickers():
                 k, t, _ = security(r[0], fg, r[1], q)
                 if k and k.startswith("T:"):
                     need[t] = need.get(t, 0) + r[3] * (1 if r in top20(h[q]["rows"]) else 0.01)
+    for t in CFG["extra"]:
+        need[t] = float("inf")
     return sorted(need, key=lambda t: -need[t])
 
 
 def prices(td_budget):
     PX.mkdir(parents=True, exist_ok=True)
     st = state()
-    pst = st.setdefault("prices", {})
+    pp = D0 / "prices_state.json"                         # when each ticker was last fetched (shared by the books)
+    pst = json.loads(pp.read_text()) if pp.exists() else st.get("prices", {})
     today = date.today().isoformat()
-    day = st.setdefault("td_used", {})
-    for k in [k for k in day if k != today]:
-        del day[k]
-    td_budget = min(td_budget, TD_DAY - day.get(today, 0))   # several runs a day in filing weeks share one budget
+    day = json.loads(TDB.read_text()) if TDB.exists() else {}
+    day = {today: day.get(today, 0)}
+    td_budget = min(td_budget, TD_DAY - day[today])       # several runs a day and two books share one budget
+    lastq = [q for q in qends("2020-12-31", today) if q < today][-1]
+    due = max((date.fromisoformat(lastq) + timedelta(days=3)).isoformat(), (date.today() - timedelta(days=30)).isoformat())
     used = 0
     for t in needed_tickers():
         if used >= td_budget or not TD:
             break
-        if pst.get(t, "")[:10] >= today or pst.get(t, "").startswith("none:" + today[:7]):
+        got = pst.get(t, "")
+        if got.startswith("none:") and got[5:] >= (date.today() - timedelta(days=30)).isoformat():
             continue
+        if got and not got.startswith("none:") and got >= min(due, today):   # fetched after the last quarter end
+            continue                                                         # (and within 30 days): latest via Massive
         try:
             j = get(f"https://api.twelvedata.com/time_series?symbol={t}&interval=1day&start_date=2020-10-01"
                     f"&outputsize=5000&adjust=splits&apikey={TD}")
             used += 1
-            day[today] = day.get(today, 0) + 1
+            day[today] += 1
+            TDB.write_text(json.dumps(day))
             if not j or j.get("status") != "ok":
                 pst[t] = "none:" + today
                 continue
@@ -463,7 +480,7 @@ def prices(td_budget):
             pst[t] = today
         except Exception as e:  # noqa: BLE001
             print(t, str(e)[:100])
-        save_state(st)
+        pp.write_text(json.dumps(pst, indent=0, sort_keys=True))
     print("Twelve Data calls:", used)
     # latest close of every listed US stock (one call): used for P&L
     if MK:
@@ -477,7 +494,7 @@ def prices(td_budget):
                 j = {}
             res = j.get("results") or []
             if len(res) > 1000:
-                (D / "latest.json").write_text(json.dumps({"date": d, "close": {r["T"]: r["c"] for r in res if r.get("c")}},
+                LATEST.write_text(json.dumps({"date": d, "close": {r["T"]: r["c"] for r in res if r.get("c")}},
                                                           separators=(",", ":")))
                 print("latest closes", d, len(res))
                 break
@@ -682,18 +699,21 @@ LAST_Q = "9999-12-31"
 def build():
     global LAST_Q
     fg = json.loads(FIGI.read_text()) if FIGI.exists() else {}
-    latest = json.loads((D / "latest.json").read_text()) if (D / "latest.json").exists() else {"date": "", "close": {}}
+    latest = json.loads(LATEST.read_text()) if LATEST.exists() else {"date": "", "close": {}}
     xbi_last = closes("XBI")[0][-1]
     # last quarter-end with a full quarter of prices
     LAST_Q = [q for q in qends("2020-12-31", xbi_last) if q <= xbi_last][-1]
     qs = [q for q in qends("2021-03-31", LAST_Q)]
     q5, q3 = qs[-YEARS5:], qs[-YEARS3:]
+    SB = CFG["bench"]                                     # sector benchmark (XBI biotech, XME resources)
     bench = {}
-    for t in ("SPY", "XBI"):
-        bq = {}
-        for q in qs:
-            bq[q] = qret(t, prevq(q), q)
-        bench[t] = bq
+    for t, k in (("SPY", "SPY"), (SB, CFG["key"])):
+        bench[t] = {q: qret(k, prevq(q), q) for q in qs}
+    if any(v is None for b in bench.values() for v in b.values()):         # a new book before its prices are loaded
+        OUT.write_text(json.dumps({"book": BOOK, "bench_name": SB, "pending": "benchmark prices not loaded yet",
+                                   "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}))
+        print("benchmark prices missing for", [t for t, b in bench.items() if any(v is None for v in b.values())])
+        return
     def stats(rq):
         r5 = [rq[q][0] for q in q5]
         e5 = [rq[q][1] for q in q5]
@@ -719,7 +739,7 @@ def build():
             if all(q in rq for q in q5):
                 s = stats(rq)
                 e.update({k: s[k] for k in ("c5", "a5", "e5", "c3", "a3", "e3", "blocks", "lastq")})
-                e["beat"] = sum(1 for i in range(BLOCKS) if s["blocks"][i] > bs["XBI"]["blocks"][i])
+                e["beat"] = sum(1 for i in range(BLOCKS) if s["blocks"][i] > bs[SB]["blocks"][i])
             elif all(q in rq for q in q3):
                 r3 = [rq[q][0] for q in q3]
                 e.update({"c3": chain(r3), "a3": ann(chain(r3), 3), "lastq": r3[-1]})
@@ -730,15 +750,15 @@ def build():
             honor.append(e)
             continue
         if not h or sum(r[3] for r in h[max(h)]["rows"]) < MIN_VAL:
-            skipped.append({"name": c["name"], "why": "latest 13F below $500M"})
+            skipped.append({"name": c["name"], "why": "latest 13F below $%dM" % (MIN_VAL / 1e6)})
             continue
         rq = fund_returns(h, fg)
         if not all(q in rq for q in q5):
             skipped.append({"name": c["name"], "why": "13F missing for %d of the last 20 quarters" % sum(q not in rq for q in q5)})
             continue
         s = stats(rq)
-        s["beat"] = sum(1 for i in range(BLOCKS) if s["blocks"][i] > bs["XBI"]["blocks"][i])
-        s["consistent"] = s["a5"] > bs["XBI"]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
+        s["beat"] = sum(1 for i in range(BLOCKS) if s["blocks"][i] > bs[SB]["blocks"][i])
+        s["consistent"] = s["a5"] > bs[SB]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
         s["coverage"] = statistics.median(rq[q][2] for q in q5)
         s["quarters"] = [[q, rq[q][0], rq[q][1]] for q in q5]
         rows.append({"cik": cik, "name": c["name"], "manager": c.get("manager", ""), "type": c.get("type", ""),
@@ -790,9 +810,10 @@ def build():
                 for x in top5]})
     n_filed = {"funds": sum(1 for f in funds if f["pf"]["period"] == period), "of": len(funds)}
     since = {t: (lambda p0, p1: (p1[0] / p0[0] - 1) if p0[0] and p1[0] else None)(close_on(t, period), close_on(t, "9999"))
-             for t in ("XBI", "SPY")}
+             for t in (CFG["key"], "SPY")}
+    since = {("SPY" if k == "SPY" else SB): v for k, v in since.items()}
     out = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "last_q": LAST_Q, "q5": [q5[0], q5[-1]],
-           "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_since": since,
+           "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_name": SB, "book": BOOK, "bench_since": since,
            "funds": funds, "honorary": honor, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
                                       if r not in top], "skipped": skipped, "intel": intel[:40], "conc": conc,
            "n_filed": n_filed,

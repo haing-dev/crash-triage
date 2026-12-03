@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: "23 0,12 * * *"     # twice a day; Cloudflare only deploys the 'site' branch
   push:
-    paths: ["web/**", "worker/**", "pipeline/build_site.py", "data/funds/funds.json", "pipeline/fit.py", "pipeline/common.py", "pipeline/returns.py", ".github/workflows/site.yml"]
+    paths: ["web/**", "worker/**", "pipeline/build_site.py", "pipeline/fit.py", "pipeline/common.py", "pipeline/returns.py", ".github/workflows/site.yml"]
   workflow_dispatch:
 permissions:
   contents: write
