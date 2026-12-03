@@ -64,7 +64,7 @@ jobs:
           tail -5 ../wrangler.log
           # owner password for the Fallen Biotech Screener: copied from the GitHub secret to the Worker secret
           if [ -n "$OWNER_PASSWORD" ]; then
-            printf %s "$OWNER_PASSWORD" | npx -y wrangler@4 secret put OWNER_PASSWORD > ../secret.log 2>&1 \
+            printf %s "$OWNER_PASSWORD" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | tr -d '\r\n' | npx -y wrangler@4 secret put OWNER_PASSWORD > ../secret.log 2>&1 \
               && echo "owner password set" || { tail -5 ../secret.log | sed 's/^/::error::/'; exit 1; }
           else
             echo "::warning::OWNER_PASSWORD secret not set: the Fallen Biotech Screener stays locked for everyone"

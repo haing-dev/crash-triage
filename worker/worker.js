@@ -7,6 +7,7 @@
    every browser out. */
 const DAYS = 30, COOKIE = "owner";
 const enc = new TextEncoder();
+const pass = env => String(env.OWNER_PASSWORD || "").trim();   // a pasted secret can carry a trailing newline or space
 
 async function hmac(secret, msg) {
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -24,12 +25,12 @@ function cookie(req, name) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 async function isOwner(req, env) {
-  if (!env.OWNER_PASSWORD) return false;
+  if (!pass(env)) return false;
   const v = cookie(req, COOKIE);
   if (!v || !v.includes(".")) return false;
   const [exp, sig] = v.split(".");
   if (!(Number(exp) > Date.now())) return false;
-  return same(sig, await hmac(env.OWNER_PASSWORD, "owner:" + exp));
+  return same(sig, await hmac(pass(env), "owner:" + exp));
 }
 const back = (to, extra = {}) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store", ...extra } });
 
@@ -38,12 +39,12 @@ export default {
     const url = new URL(req.url), p = url.pathname;
     if (p === "/owner/login" && req.method === "POST") {
       const form = await req.formData().catch(() => null), pw = form && form.get("password");
-      if (!env.OWNER_PASSWORD || !same(String(pw || ""), env.OWNER_PASSWORD)) {
+      if (!pass(env) || !same(String(pw || "").trim(), pass(env))) {
         await new Promise(r => setTimeout(r, 800));                       // slows down guessing
         return back("/#/login?failed=1");
       }
       const exp = String(Date.now() + DAYS * 864e5);
-      const v = exp + "." + await hmac(env.OWNER_PASSWORD, "owner:" + exp);
+      const v = exp + "." + await hmac(pass(env), "owner:" + exp);
       return back("/#/slide", { "Set-Cookie": `${COOKIE}=${encodeURIComponent(v)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict` });
     }
     if (p === "/owner/logout")
