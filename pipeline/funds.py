@@ -36,6 +36,7 @@ CAND = D / "candidates.csv"
 F13 = D / "13f"
 FIGI = D / "figi.json"
 PX = D / "prices"
+SECT = D / "sec_tickers.json"            # SEC company_tickers_exchange.json (public): name -> ticker fallback
 STATE = D / "state.json"
 OUT = D / "funds.json"
 HIST_FROM = "2013-06-30"                  # 13F information tables are XML from mid-2013
@@ -170,7 +171,25 @@ def collect(minutes, figi_minutes=15):
     figi(time.time() + figi_minutes * 60)
 
 
+def sec_tickers():
+    """SEC's public company -> ticker list (exchange-listed only), refreshed once a day."""
+    if SECT.exists() and date.fromtimestamp(SECT.stat().st_mtime) >= date.today():
+        return
+    try:
+        j = get("https://www.sec.gov/files/company_tickers_exchange.json") or {}
+    except Exception as e:  # noqa: BLE001
+        print("sec tickers", str(e)[:120])
+        return
+    f = j.get("fields", [])
+    rows = [dict(zip(f, r)) for r in j.get("data", [])]
+    keep = [[r["name"], r["ticker"]] for r in rows if r.get("exchange") in ("Nasdaq", "NYSE", "NYSE American", "CBOE")]
+    if keep:
+        SECT.write_text(json.dumps(keep, separators=(",", ":")))
+        print("SEC tickers:", len(keep))
+
+
 def figi(t_end):
+    sec_tickers()
     have = json.loads(FIGI.read_text()) if FIGI.exists() else {}
     need = set()
     for p in F13.glob("*/*.json"):
@@ -178,7 +197,8 @@ def figi(t_end):
             continue
         for r in json.loads(p.read_text())["rows"]:
             f = have.get(r[0])
-            if not f or f.get("v") not in (2, 3) or (f.get("v") == 2 and not f.get("t")):
+            if not f or f.get("v") not in (2, 3, 4) or (f.get("v") == 2 and not f.get("t")) \
+                    or (f.get("v") == 3 and not f.get("t") and r[0][:1].isalpha()):
                 need.add(r[0])
     need = sorted(need)
     print("CUSIPs to map:", len(need))
@@ -189,7 +209,9 @@ def figi(t_end):
             break
         chunk = need[i:i + size]
         retry = [c for c in chunk if have.get(c, {}).get("v") == 2]       # US composite empty: any US exchange
-        body = json.dumps([dict({"idType": "ID_CUSIP", "idValue": c}, **({} if c in retry else {"exchCode": "US"}))
+        cins = [c for c in chunk if have.get(c, {}).get("v") == 3]        # foreign code (letter first): ID_CINS
+        body = json.dumps([{"idType": "ID_CINS", "idValue": c} if c in cins else
+                           dict({"idType": "ID_CUSIP", "idValue": c}, **({} if c in retry else {"exchCode": "US"}))
                            for c in chunk]).encode()
         h = {"Content-Type": "application/json"}
         if FIGI_KEY:
@@ -206,7 +228,7 @@ def figi(t_end):
             data.sort(key=lambda d: d.get("exchCode") != "US")
             d = data[0] if data else {}
             have[c] = {"t": d.get("ticker", ""), "n": d.get("name", ""), "k": d.get("securityType2") or d.get("securityType", ""),
-                       "v": 3 if c in retry else 2}
+                       "v": 4 if c in cins else (3 if c in retry else 2)}
         FIGI.write_text(json.dumps(have, separators=(",", ":"), sort_keys=True))
         time.sleep(gap)
 
@@ -236,18 +258,71 @@ def uni_maps():
     return _UNI
 
 
-def security(cusip, fg):
-    """(price key, ticker, name): price key = universe CIK, 'SPY'/'XBI', 'T:<ticker>' (data/funds/prices) or None."""
+_SUFFIX = {"INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY", "LTD", "LIMITED", "PLC", "NV", "SA", "AG",
+           "SE", "AB", "ASA", "AS", "LLC", "LP", "HOLDINGS", "HLDGS", "HOLDING", "GROUP", "THE", "ADR", "ADS", "SPONSORED",
+           "SPON", "NEW", "DEL", "CL", "CLASS", "A", "ORD", "SHS", "COM", "BV", "HLDNG", "HLDG", "I", "AS", "AD"}
+
+
+def norm_name(n):
+    w = re.sub(r"[^A-Z0-9 ]", " ", (n or "").upper().replace("&", " AND ").replace("N.V.", "NV").replace("S.A.", "SA")).split()
+    j = []
+    for x in w:                                 # "N V" -> "NV", "A S" -> "AS"
+        if len(x) == 1 and j and len(j[-1]) <= 2 and j[-1].isalpha() and x.isalpha():
+            j[-1] += x
+        else:
+            j.append(x)
+    w = [x for x in j if x != "THE"]
+    while w and w[-1] in _SUFFIX:
+        w.pop()
+    s = " ".join(w)
+    return s if len(s) >= 4 else ""
+
+
+_NM = None
+
+
+def name_maps():
+    """Unique normalised name -> universe CIK, and -> SEC ticker (fallback when no CUSIP mapping exists)."""
+    global _NM
+    if _NM is None:
+        u = uni_maps()[0]
+        cnt, by_u = {}, {}
+        for cik, r in u.items():
+            k = norm_name(r.get("name"))
+            if k:
+                cnt[k] = cnt.get(k, 0) + 1
+                by_u[k] = cik
+        by_u = {k: v for k, v in by_u.items() if cnt[k] == 1}
+        cnt, by_s = {}, {}
+        for nm, t in (json.loads(SECT.read_text()) if SECT.exists() else []):
+            k = norm_name(nm)
+            if k and t:
+                cnt.setdefault(k, set()).add(t.upper())
+                by_s[k] = t.upper()
+        by_s = {k: v for k, v in by_s.items() if len(cnt[k]) == 1}
+        _NM = (by_u, by_s)
+    return _NM
+
+
+def security(cusip, fg, name=""):
+    """(price key, ticker, name): price key = universe CIK, 'SPY'/'XBI', 'T:<ticker>' (data/funds/prices) or None.
+    name = the 13F issuer name: used only when the CUSIP has no ticker mapping."""
     u, by_t, by6 = uni_maps()
     f = fg.get(cusip) or {}
     t = (f.get("t") or "").upper().replace("/", ".")
-    if f.get("v") not in (2, 3) and not re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", t):
+    if f.get("v") not in (2, 3, 4) and not re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", t):
         t = ""                                  # old mapping that picked a foreign listing
     if t in ("SPY", "XBI"):
         return t, t, f.get("n", t)
     cik = by_t.get(t) if t else None
     if not cik and cusip[:6] in by6:
         cik = by6[cusip[:6]]
+    if not t and not cik and name:
+        by_u, by_s = name_maps()
+        k = norm_name(name)
+        cik = by_u.get(k)
+        if not cik:
+            t = by_s.get(k, "")
     if cik and cik in u and (DATA / "prices" / f"{cik}.csv").exists():
         return cik, (u[cik].get("ticker") or t), (u[cik].get("name") or f.get("n", ""))
     if t:
@@ -297,7 +372,7 @@ def needed_tickers():
             if q < WINDOW_FROM:
                 continue
             for r in top20(h[q]["rows"]):
-                k, t, _ = security(r[0], fg)
+                k, t, _ = security(r[0], fg, r[1])
                 if k and k.startswith("T:"):
                     need[t] = need.get(t, 0) + r[3]
     return sorted(need, key=lambda t: -need[t])
@@ -385,7 +460,7 @@ def fund_returns(h, fg):
         num = den = 0.0
         ews = []
         for r in rows:
-            k, _, _ = security(r[0], fg)
+            k, _, _ = security(r[0], fg, r[1])
             x = qret(k, a, b)
             if x is None:
                 continue
@@ -436,7 +511,7 @@ def portfolio(cik, h, fg, latest):
     out = []
     for r in sorted(rows, key=lambda r: -r[3]):
         cu = r[0]
-        k, t, nm = security(cu, fg)
+        k, t, nm = security(cu, fg, r[1])
         p0 = prow.get(cu)
         if not p0:
             act, chg = "new", None
@@ -454,7 +529,7 @@ def portfolio(cik, h, fg, latest):
     sold = []
     for cu, p0 in prow.items():
         if cu not in {r[0] for r in rows}:
-            k, t, nm = security(cu, fg)
+            k, t, nm = security(cu, fg, p0[1])
             sold.append({"t": t, "n": (nm or p0[1])[:48], "v": p0[3]})
     sold.sort(key=lambda x: -x["v"])
     return {"period": last, "prev": prev, "filed": h[last]["filed"], "value": tot, "n": len(rows), "rows": out,
@@ -505,9 +580,9 @@ def build():
         s["consistent"] = s["a5"] > bs["XBI"]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
         s["coverage"] = statistics.median(rq[q][2] for q in q5)
         s["quarters"] = [[q, rq[q][0], rq[q][1]] for q in q5]
-        rows.append({"cik": cik, "name": c["name"], "manager": c.get("manager", ""), **s})
+        rows.append({"cik": cik, "name": c["name"], "manager": c.get("manager", ""), "type": c.get("type", ""), **s})
     rows.sort(key=lambda r: -r["a5"])
-    top = [r for r in rows if r["consistent"]][:SHOW]
+    top = [r for r in rows if r["consistent"] and r["type"] != "venture"][:SHOW]   # venture firms: listed, not ranked
     st = state()
     st["final"] = [r["cik"] for r in top]
     save_state(st)
@@ -543,7 +618,7 @@ def build():
              for t in ("XBI", "SPY")}
     out = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "last_q": LAST_Q, "q5": [q5[0], q5[-1]],
            "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_since": since,
-           "funds": funds, "others": [{k: r[k] for k in ("name", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
+           "funds": funds, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
                                       if r not in top], "skipped": skipped, "intel": intel[:40],
            "n_candidates": len(candidates()), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP}}
     OUT.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: None))
