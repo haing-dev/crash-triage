@@ -11,9 +11,9 @@ Method (hedgefollow.com's "manager-weighted" return, START weights, as verified 
   quarters chained. 5 years = the last 20 quarters with a result, 3 years = the last 12.
 Consistent = 5-year annualised MW above XBI and above SPY over the same quarters AND ahead of XBI in at least 3 of
   the 5 four-quarter blocks. The page shows the 20 consistent funds with the highest 5-year MW return.
-Estimated average cost (break-even) of a position: shares added in a quarter are taken as bought at that
-  quarter-end's 13F price (reported value / shares); sales leave the cost unchanged; a share-count jump that the
-  13F price offsets (split or reverse split) re-bases the position. P&L = latest close / average cost - 1.
+Estimated average cost (break-even), HedgeFollow style: positions tracked by company (CUSIP changes merged), shares put on
+  today's share basis using the split-adjusted price series; shares added in a quarter priced at that quarter's
+  average close (13F quarter-end price before daily prices exist); sales leave the average unchanged. P&L = latest / cost - 1.
 Accumulation: per stock, among the 20 funds, how many opened or added in the latest 13F quarter, the dollars added
   (change in shares x that quarter-end price) and the move since the quarter end. "Not run up yet" = latest close at
   most 20% above the quarter-end price.
@@ -85,17 +85,29 @@ def save_state(st):
 
 # ------------------------------------------------------------------------------------------- collect (SEC + FIGI)
 def thirteenf_list(cik):
-    """Original 13F-HR filings: [(period, filed, accession)], one per period (the first filed)."""
+    """13F filings per period: [(period, filed, accession of the original 13F-HR, [(filed, accession) of 13F-HR/A])]."""
     s = get(f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json") or {}
     pages = [s.get("filings", {}).get("recent", {})]
     pages += [get(f"https://data.sec.gov/submissions/{fl['name']}") or {} for fl in s.get("filings", {}).get("files", [])]
-    seen = {}
+    seen, amend = {}, {}
     for p in pages:
         for form, fd, rd, acc in zip(p.get("form", []), p.get("filingDate", []), p.get("reportDate", []),
                                      p.get("accessionNumber", [])):
             if form == "13F-HR" and rd and (rd not in seen or fd < seen[rd][0]):
                 seen[rd] = (fd, acc)
-    return sorted((rd, fd, acc) for rd, (fd, acc) in seen.items())
+            elif form == "13F-HR/A" and rd:
+                amend.setdefault(rd, []).append((fd, acc))
+    return sorted((rd, fd, acc, sorted(amend.get(rd, []))) for rd, (fd, acc) in seen.items())
+
+
+def amend_type(cik, acc, st):
+    """RESTATEMENT (replaces the whole table) or NEW HOLDINGS (adds rows), from the amendment's cover page; cached."""
+    at = st.setdefault("amend", {})
+    if acc not in at:
+        b = get(f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace('-', '')}/primary_doc.xml", raw=True) or b""
+        m = re.search(rb"<(?:\w+:)?amendmentType>\s*([A-Z ]+?)\s*<", b)
+        at[acc] = m.group(1).decode() if m else ""
+    return at[acc]
 
 
 def info_table(cik, acc):
@@ -146,7 +158,9 @@ def collect(minutes, figi_minutes=15):
         cik = c["cik"].zfill(10)
         if time.time() > t_end:
             break
-        if done.get(cik, "") < date.today().isoformat():
+        lp = F13 / cik / "_list.json"
+        old_format = lp.exists() and any(len(x) == 3 for x in json.loads(lp.read_text()))   # lists without amendments
+        if done.get(cik, "") < date.today().isoformat() or old_format:
             try:
                 lst = thirteenf_list(cik)
             except Exception as e:  # noqa: BLE001
@@ -158,9 +172,19 @@ def collect(minutes, figi_minutes=15):
             save_state(st)
         lst = json.loads((F13 / cik / "_list.json").read_text())
         start = HIST_FROM if cik in final else "2020-09-30"
-        for rd, fd, acc in lst:
+        for item in lst:
+            rd, fd, acc = item[:3]
+            if rd < start or time.time() > t_end:
+                continue
+            for afd, aacc in (item[3] if len(item) > 3 else []):     # the latest restatement replaces the original
+                try:
+                    if amend_type(cik, aacc, st) == "RESTATEMENT":
+                        fd, acc = afd, aacc
+                except Exception as e:  # noqa: BLE001
+                    print(cik, rd, "amendment check failed", str(e)[:80])
+            save_state(st)
             p = F13 / cik / f"{rd}.json"
-            if rd < start or p.exists() or time.time() > t_end:
+            if p.exists() and json.loads(p.read_text()).get("accession") == acc:
                 continue
             try:
                 b = info_table(cik, acc)
@@ -306,9 +330,11 @@ def name_maps():
     return _NM
 
 
-def security(cusip, fg, name=""):
+def security(cusip, fg, name="", asof=None):
     """(price key, ticker, name): price key = universe CIK, 'SPY'/'XBI', 'T:<ticker>' (data/funds/prices) or None.
-    name = the 13F issuer name: used only when the CUSIP has no ticker mapping."""
+    name = the 13F issuer name: used only when the CUSIP has no ticker mapping. asof = a date the security must still
+    trade on: a universe price file that ended more than 10 days before it belongs to an earlier company with the
+    same ticker (reused tickers), so the ticker's own feed is used instead."""
     u, by_t, by6 = uni_maps()
     f = fg.get(cusip) or {}
     t = (f.get("t") or "").upper().replace("/", ".")
@@ -326,15 +352,27 @@ def security(cusip, fg, name=""):
         if not cik:
             t = by_s.get(k, "")
     if cik and cik in u and (DATA / "prices" / f"{cik}.csv").exists():
-        return cik, (u[cik].get("ticker") or t), (u[cik].get("name") or f.get("n", ""))
+        ds = series(cik)[0]
+        stale = asof and (not ds or ds[-1] < (date.fromisoformat(asof[:10]) - timedelta(days=10)).isoformat())
+        if not stale or not t:
+            return cik, (u[cik].get("ticker") or t), (u[cik].get("name") or f.get("n", ""))
     if t:
         return "T:" + t, t, f.get("n", "")
     return None, "", f.get("n", "")
 
 
+_SER = {}
+
+
 def series(key):
     if key is None:
         return [], []
+    if key not in _SER:
+        _SER[key] = _series(key)
+    return _SER[key]
+
+
+def _series(key):
     if key.startswith("T:"):
         p = PX / f"{key[2:]}.csv"
         if not p.exists():
@@ -377,6 +415,7 @@ def top20(rows):
 
 def needed_tickers():
     fg = json.loads(FIGI.read_text()) if FIGI.exists() else {}
+    final = set(state().get("final", []))
     need = {}
     for c in candidates():
         cik = c["cik"].zfill(10)
@@ -385,10 +424,11 @@ def needed_tickers():
         for q in ps:
             if q < WINDOW_FROM:
                 continue
-            for r in top20(h[q]["rows"]):
-                k, t, _ = security(r[0], fg, r[1])
+            rows = h[q]["rows"] if q == ps[-1] and cik in final else top20(h[q]["rows"])   # shown funds: all current holdings
+            for r in rows:
+                k, t, _ = security(r[0], fg, r[1], q)
                 if k and k.startswith("T:"):
-                    need[t] = need.get(t, 0) + r[3]
+                    need[t] = need.get(t, 0) + r[3] * (1 if r in top20(h[q]["rows"]) else 0.01)
     return sorted(need, key=lambda t: -need[t])
 
 
@@ -479,7 +519,7 @@ def fund_returns(h, fg):
         num = den = 0.0
         ews = []
         for r in rows:
-            k, _, _ = security(r[0], fg, r[1])
+            k, _, _ = security(r[0], fg, r[1], a)
             x = qret(k, a, b)
             if x is None:
                 continue
@@ -500,65 +540,140 @@ def actual_px(key, ticker, latest):
     return (cs[-1], ds[-1]) if ds else (None, None)
 
 
-def portfolio(cik, h, fg, latest):
-    """Latest 13F positions with activity vs the previous 13F and an estimated average cost."""
+BIO_RE = re.compile(r"THERAP|PHARM|BIO|GENE|GENOM|MEDICIN|ONCOL|IMMUN|VACCIN|CELL|RNA|CLINIC|BIOSCI|SCIENCES")
+
+
+def is_bio(key, name):
+    """Biotech / pharma holding: in the screener's biotech universe (SIC 2833-2836, 8731), or a drug-developer name."""
+    return bool(key and not key.startswith("T:") and key in uni_maps()[0]) or bool(BIO_RE.search((name or "").upper()))
+
+
+def adj_at(key, q):
+    """Split-adjusted close (today's share basis) on the last trading day of the quarter, if the series has it."""
+    ds, cs = series(key)
+    i = bisect_right(ds, q) - 1
+    return cs[i] if i >= 0 and ds[i] >= (date.fromisoformat(q) - timedelta(days=7)).isoformat() else None
+
+
+def qavg(key, q):
+    """Average split-adjusted close over the quarter ending q (HedgeFollow prices a quarter's trades at the quarter's
+    average); needs 5+ trading days and a close in the quarter's last week (else None)."""
+    ds, cs = series(key)
+    i, j = bisect_right(ds, prevq(q)), bisect_right(ds, q)
+    if j - i < 5 or ds[j - 1] < (date.fromisoformat(q) - timedelta(days=7)).isoformat():
+        return None
+    return sum(cs[i:j]) / (j - i)
+
+
+def snap(g):
+    """Split factor between a quarter's share basis and today's: a whole number (forward splits) or 1/whole number
+    (reverse splits), within 8%; anything else is a reporting error (None)."""
+    if not g or g <= 0:
+        return None
+    n = round(g) if g >= 1 else round(1 / g)
+    c = float(n) if g >= 1 else 1.0 / n
+    return c if n and n <= 1000 and abs(math.log(g / c)) < math.log(1.08) else None
+
+
+def positions(h, fg):
+    """{quarter: {key: row}} with one row per company (CUSIP changes and share classes merged), shares put on
+    today's share basis. key = price key, else 'C:' + CUSIP. row: sh, v, sh_adj, g, px13, name, cusip, chk."""
     ps = sorted(h)
-    pos = {}
+    out, gs = {}, {}
     for q in ps:
-        rows = {r[0]: r for r in h[q]["rows"]}
-        for cu in list(pos):
-            if cu not in rows:
-                del pos[cu]
-        for cu, r in rows.items():
-            sh, v = r[4], r[3]
-            px = v / sh if sh else None
-            if cu not in pos:
-                pos[cu] = {"sh": sh, "cost": px, "px": px, "first": q}
+        rows = {}
+        for r in h[q]["rows"]:
+            if r[3] <= 0 or r[4] <= 0:
                 continue
-            p = pos[cu]
-            ratio = sh / p["sh"] if p["sh"] else 1
-            if px and p["px"] and (ratio >= 1.9 or ratio <= 0.55) and abs(math.log((px / p["px"]) * ratio)) < math.log(1.6):
-                p["sh"] *= ratio                      # split or reverse split: same position on a new share basis
-                p["cost"] = p["cost"] / ratio if p["cost"] else None
-            if sh > p["sh"] and px:
-                p["cost"] = ((p["cost"] or px) * p["sh"] + px * (sh - p["sh"])) / sh
-            p["sh"], p["px"] = sh, px
+            k, t, nm = security(r[0], fg, r[1], q)
+            key = k or "C:" + r[0]
+            x = rows.setdefault(key, {"k": k, "t": t, "n": nm or r[1], "cu": r[0], "sh": 0.0, "v": 0.0})
+            x["sh"] += r[4]
+            x["v"] += r[3]
+        for key, x in rows.items():
+            x["px13"] = x["v"] / x["sh"]
+            adj = adj_at(x["k"], q) if x["k"] else None
+            x["mkt"] = adj
+            x["g"] = snap(x["px13"] / adj) if adj else None
+            x["chk"] = bool(adj) and x["g"] is None              # 13F price matches no split factor: reporting error
+            gs.setdefault(key, []).append((q, x["g"]))
+        out[q] = rows
+    for key, L in gs.items():
+        for i in range(1, len(L) - 1):                            # a factor that differs from two agreeing neighbours
+            (qa, ga), (qb, gb), (qc, gc) = L[i - 1], L[i], L[i + 1]   # is a reporting error, not two splits
+            if ga and gb and gc and ga == gc and gb != ga:
+                L[i] = (qb, None)
+                out[qb][key]["chk"] = True
+        known = [(q, g) for q, g in L if g]                       # quarters without a usable factor: nearest known one
+        for q, g in L:
+            if not g:
+                prev = [g2 for q2, g2 in known if q2 <= q]
+                nxt = [g2 for q2, g2 in known if q2 > q]
+                out[q][key]["g"] = prev[-1] if prev else (nxt[0] if nxt else 1.0)
+    for q in out:
+        for x in out[q].values():
+            x["sh_adj"] = x["sh"] * x["g"]
+    return out
+
+
+def cost_basis(P):
+    """Rolling average cost per share (today's basis), HedgeFollow style: each quarter's added shares priced at the
+    quarter's average close (quarter-end 13F price when no daily prices); sales leave the average unchanged; a
+    position that disappears and comes back starts again. Returns {key: {"cost", "first"}} for the last quarter."""
+    pos = {}
+    for q in sorted(P):
+        rows = P[q]
+        for key in list(pos):
+            if key not in rows:
+                del pos[key]
+        for key, x in rows.items():
+            px = (qavg(x["k"], q) if x["k"] else None) or x["px13"] / x["g"]
+            p = pos.get(key)
+            if p is None:
+                pos[key] = {"sh": x["sh_adj"], "cost": px, "first": q}
+                continue
+            if x["sh_adj"] > p["sh"] * 1.005:
+                p["cost"] = (p["cost"] * p["sh"] + px * (x["sh_adj"] - p["sh"])) / x["sh_adj"]
+            p["sh"] = x["sh_adj"]
+    return pos
+
+
+def portfolio(cik, h, fg, latest):
+    """Latest 13F by company: weights, change vs the previous 13F, estimated average cost and P&L."""
+    P = positions(h, fg)
+    ps = sorted(P)
     last, prev = ps[-1], (ps[-2] if len(ps) > 1 else None)
-    prow = {r[0]: r for r in h[prev]["rows"]} if prev else {}
-    ptot = sum(r[3] for r in prow.values())
-    rows = h[last]["rows"]
-    tot = sum(r[3] for r in rows)
+    cb = cost_basis(P)
+    rows, prow = P[last], (P[prev] if prev else {})
+    tot, ptot = sum(x["v"] for x in rows.values()), sum(x["v"] for x in prow.values())
     out = []
-    for r in sorted(rows, key=lambda r: -r[3]):
-        cu = r[0]
-        k, t, nm = security(cu, fg, r[1])
-        p0 = prow.get(cu)
+    for key, x in sorted(rows.items(), key=lambda kv: -kv[1]["v"]):
+        p0 = prow.get(key)
         if not p0:
             act, chg = "new", None
         else:
-            sh0 = p0[4]
-            chg = r[4] / sh0 - 1 if sh0 else None
-            act = "same" if chg is not None and abs(chg) < 0.005 else ("add" if (chg or 0) > 0 else "trim")
-        qpx = r[3] / r[4] if r[4] else None
-        lp, ld = actual_px(k, t, latest)
-        cost = pos.get(cu, {}).get("cost")
-        w = r[3] / tot if tot else 0
-        w0 = (p0[3] / ptot if ptot else 0) if p0 else 0
-        out.append({"t": t, "n": (nm or r[1])[:48], "cu": cu, "w": w, "w0": w0, "dw": w - w0, "v": r[3], "sh": r[4],
-                    "a": act, "chg": chg, "dv": (r[4] - (p0[4] if p0 else 0)) * (qpx or 0),
-                    "qpx": qpx, "px": lp, "cost": cost, "pl": (lp / cost - 1) if lp and cost else None,
-                    "since": (lp / qpx - 1) if lp and qpx else None, "first": pos.get(cu, {}).get("first")})
-    sold = []
-    for cu, p0 in prow.items():
-        if cu not in {r[0] for r in rows}:
-            k, t, nm = security(cu, fg, p0[1])
-            sold.append({"t": t, "n": (nm or p0[1])[:48], "v": p0[3]})
+            chg = x["sh_adj"] / p0["sh_adj"] - 1
+            act = "same" if abs(chg) < 0.005 else ("add" if chg > 0 else "trim")
+        qpx = x["mkt"] or x["px13"] / x["g"]                         # quarter-end price on today's share basis
+        lp, ld = actual_px(x["k"], x["t"], latest) if x["k"] else (None, None)
+        c = cb.get(key, {})
+        cost = c.get("cost")
+        w, w0 = x["v"] / tot if tot else 0, (p0["v"] / ptot if ptot and p0 else 0)
+        out.append({"key": key, "t": x["t"], "n": (x["n"] or "")[:48], "cu": x["cu"], "w": w, "w0": w0, "dw": w - w0,
+                    "v": x["v"], "sh": x["sh"], "a": act, "chg": chg,
+                    "dv": (x["sh_adj"] - (p0["sh_adj"] if p0 else 0)) * qpx, "qpx": qpx, "px": lp, "cost": cost,
+                    "pl": (lp / cost - 1) if lp and cost else None, "since": (lp / qpx - 1) if lp and qpx else None,
+                    "first": c.get("first"), "early": c.get("first") == ps[0], "chk": x["chk"], "sh_adj": x["sh_adj"]})
+    sold = [{"t": p0["t"], "n": (p0["n"] or "")[:48], "v": p0["v"]} for key, p0 in prow.items() if key not in rows]
     sold.sort(key=lambda x: -x["v"])
     have = [x for x in out if x["px"] and x["cost"]]
-    cost = sum(x["sh"] * x["cost"] for x in have)
-    pl = sum(x["sh"] * x["px"] for x in have) / cost - 1 if cost else None    # whole portfolio vs estimated cost
-    return {"period": last, "prev": prev, "filed": h[last]["filed"], "value": tot, "n": len(rows), "rows": out,
-            "sold": sold[:25], "pl": pl, "pl_cov": (sum(x["v"] for x in have) / tot) if tot else None}
+    cost = sum(x["sh_adj"] * x["cost"] for x in have)
+    pl = sum(x["sh_adj"] * x["px"] for x in have) / cost - 1 if cost else None    # whole portfolio vs estimated cost
+    for x in out:
+        del x["sh_adj"]
+    return {"period": last, "prev": prev, "filed": h[last]["filed"], "value": tot, "n": len(out), "rows": out,
+            "sold": sold[:25], "pl": pl, "pl_cov": (sum(x["v"] for x in have) / tot) if tot else None,
+            "first13f": ps[0]}
 
 
 LAST_Q = "9999-12-31"
@@ -599,6 +714,7 @@ def build():
             rq = fund_returns(h, fg)
             have = [q for q in qs if q in rq]
             e = {"cik": cik, "name": c["name"], "manager": c.get("manager", ""), "type": "honorary", "rank": "H",
+                 "scope": c.get("scope", ""),
                  "since": have[0] if have else None, "c5": None, "a5": None, "c3": None, "a3": None, "beat": None}
             if all(q in rq for q in q5):
                 s = stats(rq)
@@ -625,7 +741,8 @@ def build():
         s["consistent"] = s["a5"] > bs["XBI"]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
         s["coverage"] = statistics.median(rq[q][2] for q in q5)
         s["quarters"] = [[q, rq[q][0], rq[q][1]] for q in q5]
-        rows.append({"cik": cik, "name": c["name"], "manager": c.get("manager", ""), "type": c.get("type", ""), **s})
+        rows.append({"cik": cik, "name": c["name"], "manager": c.get("manager", ""), "type": c.get("type", ""),
+                     "scope": c.get("scope", ""), **s})
     rows.sort(key=lambda r: -r["a5"])
     top = [r for r in rows if r["consistent"] and r["type"] != "venture"][:SHOW]   # venture firms: listed, not ranked
     st = state()
@@ -638,53 +755,47 @@ def build():
         funds.append({**r, "rank": i, "pf": pf})
     for e in honor:
         e["pf"] = portfolio(e["cik"], holdings(e["cik"]), fg, latest)
-    # accumulation across the top funds, latest 13F quarter
-    period = max((f["pf"]["period"] for f in funds), default="")      # honorary funds may lag; the top funds set the quarter
+    # accumulation and concentration: funds that have filed the newest quarter (others still show last quarter)
+    period = max((f["pf"]["period"] for f in funds), default="")              # newest quarter any ranked fund has filed
+    cur = [f for f in funds + honor if f["pf"]["period"] == period]
     acc = {}
-    for f in funds + [e for e in honor if e["pf"]["period"] == period]:
+    for f in cur:
         for x in f["pf"]["rows"]:
-            a = acc.setdefault(x["cu"][:6] + (x["t"] or x["n"]), {"t": x["t"], "n": x["n"], "new": [], "add": [], "trim": [],
-                                                                  "hold": [], "dv": 0.0, "v": 0.0, "qpx": x["qpx"],
-                                                                  "px": x["px"], "since": x["since"], "w": []})
-            a["v"] += x["v"]
-            a["w"].append(x["w"])
+            a = acc.setdefault(x["key"], {"t": x["t"], "n": x["n"], "qpx": x["qpx"], "px": x["px"], "since": x["since"],
+                                          "by": [], "dv": 0.0})
             if x["a"] in ("new", "add"):
-                a.setdefault("by", []).append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"], "dw": x["dw"],
-                                               "a": x["a"]})
-            if x["a"] in ("new", "add", "trim"):
-                a[x["a"]].append(f["name"])
-            else:
-                a["hold"].append(f["name"])
-            a["dv"] += x["dv"]
+                a["by"].append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"], "dw": x["dw"], "a": x["a"]})
+                a["dv"] += x["dv"]
     intel = []
     for a in acc.values():
-        buyers = len(a["new"]) + len(a["add"])
-        if buyers < 2 or a["dv"] <= 0:
+        if len(a["by"]) < 2:
             continue
-        a["by"] = sorted(a.get("by", []), key=lambda b: -b["w"])          # biggest conviction first
-        intel.append({**a, "buyers": buyers, "holders": len(a["new"]) + len(a["add"]) + len(a["trim"]) + len(a["hold"]),
-                      "w": max(a["w"]), "fresh": a["since"] is not None and a["since"] <= RUNUP})
+        a["by"].sort(key=lambda b: -b["w"])                       # biggest conviction first
+        intel.append({**a, "buyers": len(a["by"])})
     intel.sort(key=lambda a: (-a["buyers"], -a["dv"]))
-    # top concentrated positions: each fund's 5 largest holdings above 2.5% of its portfolio, bought or not
-    conc = {}
-    for f in funds + [e for e in honor if e["pf"]["period"] == period]:
-        for x in sorted(f["pf"]["rows"], key=lambda x: -x["w"])[:CONC_TOP]:
-            if x["w"] <= CONC_MIN:
-                continue
-            c = conc.setdefault(x["cu"][:6] + (x["t"] or x["n"]), {"t": x["t"], "n": x["n"], "qpx": x["qpx"], "px": x["px"],
-                                                                   "since": x["since"], "by": []})
-            c["by"].append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"], "dw": x["dw"], "a": x["a"],
-                            "pl": x["pl"]})
-    conc = sorted(conc.values(), key=lambda c: (-len(c["by"]), -max(b["w"] for b in c["by"])))
-    for c in conc:
-        c["by"].sort(key=lambda b: -b["w"])
-        c["owners"] = len(c["by"])
+    # top concentrated positions, grouped by fund in rank order: each fund's 5 largest holdings above 2.5% of its
+    # portfolio (biotech holdings only for funds marked scope=biotech), with the other funds that also own the stock
+    held = {}
+    for f in cur:
+        for x in f["pf"]["rows"]:
+            held.setdefault(x["key"], []).append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"]})
+    conc = []
+    for f in cur:
+        mine = [x for x in f["pf"]["rows"] if f.get("scope") != "biotech" or is_bio(x["key"], x["n"])]
+        top5 = [x for x in sorted(mine, key=lambda x: -x["w"])[:CONC_TOP] if x["w"] > CONC_MIN]
+        if top5:
+            conc.append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "scope": f.get("scope", ""), "rows": [
+                {k: x[k] for k in ("t", "n", "w", "dw", "a", "pl", "cost", "qpx", "px", "since")} |
+                {"also": sorted([o for o in held[x["key"]] if o["cik"] != f["cik"]], key=lambda o: -o["w"])}
+                for x in top5]})
+    n_filed = {"funds": sum(1 for f in funds if f["pf"]["period"] == period), "of": len(funds)}
     since = {t: (lambda p0, p1: (p1[0] / p0[0] - 1) if p0[0] and p1[0] else None)(close_on(t, period), close_on(t, "9999"))
              for t in ("XBI", "SPY")}
     out = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "last_q": LAST_Q, "q5": [q5[0], q5[-1]],
            "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_since": since,
            "funds": funds, "honorary": honor, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
                                       if r not in top], "skipped": skipped, "intel": intel[:40], "conc": conc,
+           "n_filed": n_filed,
            "n_candidates": sum(1 for c in candidates() if c.get("type") != "honorary"), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP}}
     OUT.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: None))
     print("funds:", len(rows), "with a 5-year record;", sum(r["consistent"] for r in rows), "consistent; shown", len(funds),

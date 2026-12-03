@@ -236,12 +236,13 @@ function actCell(x){
 const ord = n => n === "H" ? "H" : n + (["th","st","nd","rd"][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)] || "th");
 const short = n => n.replace(/,?\s+(L\.?L\.?C\.?|L\.?P\.?|Inc\.?|Ltd\.?|LLC|LP)\.?$/i, "").replace(/,?\s+(L\.?L\.?C\.?|L\.?P\.?)\.?$/i, "")
   .replace(/\s+(Funds Management|Capital Management|Asset Management|Management Company|Management|Advisors|Advisers|Partners|Investments|Funds)$/i, "").replace(/,$/, "");
-const FSORT = { intel: 0, conc: 0 };                       // 0 = default order, 1 = since quarter end high to low, -1 = low to high
+const FSORT = { intel: { k: "", d: 0 }, conc: { k: "", d: 0 } };   // sort column and direction per table (0 = default order)
 const chg = v => v == null ? "" : Math.abs(v) < 0.0005 ? `<span class="muted">(0.0%)</span>` : `<span class="${sgn(v)}">(${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%)</span>`;
-const fundTag = b => `<a href="#/funds/${b.cik}">${esc(short(b.f))}</a> <span class="tag" title="${b.r === "H" ? "Honorary mention" : "Rank in the table below"}">${ord(b.r)}</span>`;
-function sorted(list, k){
-  const L = list.slice();
-  if (FSORT[k]) L.sort((x, y) => FSORT[k] * ((y.since ?? -9) - (x.since ?? -9)));
+const rtag = r => `<span class="tag ${r === "H" ? "rh" : r <= 5 ? "r" + r : ""}" title="${r === "H" ? "Honorary mention" : "Rank in the ranking table"}">${ord(r)}</span>`;
+const fundTag = b => `<a href="#/funds/${b.cik}">${esc(short(b.f))}</a> ${rtag(b.r)}`;
+function sorted(list, t){
+  const S = FSORT[t], L = list.slice();
+  if (S.d) L.sort((x, y) => S.d * ((y[S.k] ?? -9) - (x[S.k] ?? -9)));
   return L;
 }
 const priceCells = a => `<td class="r">${a.qpx ? "$" + a.qpx.toFixed(2) : "–"}</td><td class="r">${a.px ? "$" + a.px.toFixed(2) : "–"}</td><td class="r num ${sgn(a.since)}">${p1(a.since)}</td>`;
@@ -250,40 +251,43 @@ function intelRows(list){
      <td class="sm">${(a.by || []).map(b => `<div>${fundTag(b)} <b>${(b.w*100).toFixed(1)}%</b> ${chg(b.dw)}${b.a === "new" ? ` <span class="muted">new</span>` : ""}</div>`).join("")}</td>
      ${priceCells(a)}</tr>`).join("") || `<tr><td colspan="6" class="empty">No stock was bought by two or more of these funds.</td></tr>`;
 }
-function concRows(list){
-  return sorted(list, "conc").map(c => `<tr><td><b>${esc(c.t || "–")}</b><div class="muted sm">${esc(c.n)}</div></td><td class="r num">${c.owners}</td>
-     <td class="sm">${c.by.map(b => `<div>${fundTag(b)} <b>${(b.w*100).toFixed(1)}%</b> <span class="muted">of portfolio</span></div>`).join("")}</td>
-     <td class="r sm">${c.by.map(b => `<div>${b.a === "new" ? `<span class="up">new</span> ` : ""}${chg(b.dw) || "–"}</div>`).join("")}</td>
-     <td class="r sm">${c.by.map(b => `<div class="${sgn(b.pl)}">${p1(b.pl)}</div>`).join("")}</td>
-     ${priceCells(c)}</tr>`).join("") || `<tr><td colspan="8" class="empty">No position above 2.5% of a portfolio.</td></tr>`;
+function concRows(groups){
+  return groups.map(g => `<tr class="grp"><td colspan="7">${rtag(g.r)} <a href="#/funds/${g.cik}"><b>${esc(g.f)}</b></a>${g.scope === "biotech" ? ` <span class="muted sm">biotech holdings only</span>` : ""}</td></tr>` +
+    sorted(g.rows, "conc").map(x => `<tr><td><b>${esc(x.t || "–")}</b><div class="muted sm">${esc(x.n)}</div></td>
+     <td class="r"><b>${(x.w*100).toFixed(1)}%</b> ${x.a === "new" ? `<span class="up sm">new</span> ` : ""}<div class="sm">${chg(x.dw)}</div></td>
+     <td class="r"><span class="num ${sgn(x.pl)}">${p1(x.pl)}</span><div class="muted sm">${x.cost ? "cost $" + x.cost.toFixed(2) : ""}</div></td>
+     <td class="sm">${x.also.length ? x.also.map(o => `<div>${fundTag(o)} ${(o.w*100).toFixed(1)}%</div>`).join("") : `<span class="muted">–</span>`}</td>
+     ${priceCells(x)}</tr>`).join("")).join("") || `<tr><td colspan="7" class="empty">No position above 2.5% of a portfolio.</td></tr>`;
 }
-const sortHead = k => `<th class="r sortable" data-sort="${k}" title="Click to sort">Since quarter end ${FSORT[k] === 1 ? "▼" : FSORT[k] === -1 ? "▲" : "⇅"}</th>`;
+const sortHead = (t, k, label) => { const S = FSORT[t]; return `<th class="r sortable" data-t="${t}" data-k="${k}" title="Click to sort">${label} ${S.k === k ? (S.d === 1 ? "▼" : "▲") : "⇅"}</th>`; };
 function viewFunds(){
-  const F = FUNDS, b = F.bench, X = b.XBI, S = b.SPY, H = F.honorary || [];
+  const F = FUNDS, b = F.bench, X = b.XBI, S = b.SPY, H = F.honorary || [], nf = F.n_filed || { funds: F.funds.length, of: F.funds.length };
+  const filed = nf.funds < nf.of ? ` <span class="muted sm">${nf.funds} of ${nf.of} ranked funds have filed so far</span>` : "";
   $("#app").innerHTML = `
   <div class="toprow"><div><h1>Top biotech investors</h1></div></div>
-  <section class="card"><h4>Accumulated this quarter (${qlab(F.period)})</h4>
-   <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">Funds buying</th><th>Fund, rank, allocation (change this quarter)</th><th class="r">Quarter-end price</th><th class="r">Latest</th>${sortHead("intel")}</tr></thead>
+  <section class="card"><h4>Accumulated this quarter (${qlab(F.period)})${filed}</h4>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">Funds buying</th><th>Fund, rank, allocation (change this quarter)</th><th class="r">Quarter-end price</th><th class="r">Latest</th>${sortHead("intel", "since", "Since quarter end")}</tr></thead>
    <tbody id="intel">${intelRows(F.intel)}</tbody></table></div></section>
-  <section class="card"><h4>Top concentrated positions (${qlab(F.period)})</h4>
-   <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">Funds</th><th>Owned by (share of portfolio)</th><th class="r">Allocation added this quarter</th><th class="r">Their est. P&L</th><th class="r">Quarter-end price</th><th class="r">Latest</th>${sortHead("conc")}</tr></thead>
+  <section class="card"><h4>Top concentrated positions (${qlab(F.period)})${filed}</h4>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">Allocation (change this quarter)</th>${sortHead("conc", "pl", "Their est. P&L")}<th>Also owned by</th><th class="r">Quarter-end price</th><th class="r">Latest</th>${sortHead("conc", "since", "Since quarter end")}</tr></thead>
    <tbody id="conc">${concRows(F.conc || [])}</tbody></table></div></section>
   <section class="card"><h4>Ranking</h4>
-   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year Return (allocation-weighted)</th><th class="r">Per Year</th><th class="r">Vs XBI</th><th class="r">Years Ahead of XBI</th><th class="r">3-Year, Per Year</th><th class="r">Equal-Weight 5y, Per Year</th><th class="r">Last Quarter</th><th class="r">Est. P&L on Current Holdings</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
-   <tbody>${F.funds.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">${f.rank}</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year Return (allocation-weighted)</th><th class="r">Per Year</th><th class="r">Vs XBI</th><th class="r">Years Ahead of XBI</th><th class="r">3-Year, Per Year</th><th class="r">Equal-Weight 5y, Per Year</th><th class="r">Last Quarter</th><th class="r">Est. P&L on Current Holdings</th><th class="r">Holdings Priced</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
+   <tbody>${F.funds.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">${rtag(f.rank)}</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
      <td class="r num up">${p1(f.c5)}</td><td class="r">${p1(f.a5,1)}</td><td class="r">${p1(f.a5 - X.a5,1).replace("%"," pts")}</td>
      <td class="r" title="${esc(f.blocks.map((v,i) => `Year ${i+1}: ${p1(v)} (XBI ${p1(X.blocks[i])})`).join("\n"))}">${f.beat} of 5</td>
-     <td class="r">${p1(f.a3,1)}</td><td class="r">${p1(f.e5,1)}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r num ${sgn(f.pf.pl)}">${p1(f.pf.pl,1)}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div></section>
+     <td class="r">${p1(f.a3,1)}</td><td class="r">${p1(f.e5,1)}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r num ${sgn(f.pf.pl)}">${p1(f.pf.pl,1)}</td>
+     <td class="r" title="Median share of the top-20 positions with a price, over the 20 quarters">${f.coverage != null ? Math.round(f.coverage * 100) + "%" : "–"}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div></section>
   ${H.length ? `<section class="card"><h4>Honorary mentions</h4>
-   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year, Per Year</th><th class="r">Vs XBI</th><th class="r">3-Year, Per Year</th><th class="r">Since First 13F, Per Year</th><th class="r">Last Quarter</th><th class="r">Est. P&L on Current Holdings</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
-   <tbody>${H.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">H</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year, Per Year</th><th class="r">Vs XBI</th><th class="r">3-Year, Per Year</th><th class="r">Record in Window, Per Year</th><th class="r">Last Quarter</th><th class="r">Est. P&L on Current Holdings</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
+   <tbody>${H.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">${rtag("H")}</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
      <td class="r">${p1(f.a5,1)}</td><td class="r">${f.a5 == null ? "–" : p1(f.a5 - X.a5,1).replace("%"," pts")}</td><td class="r">${p1(f.a3,1)}</td>
-     <td class="r" title="${f.since ? "From " + esc(qlab(f.since)) + ", " + f.ns + " quarters" : ""}">${p1(f.as,1)}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r num ${sgn(f.pf.pl)}">${p1(f.pf.pl,1)}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
+     <td class="r">${p1(f.as,1)}${f.since ? `<div class="muted sm">since ${esc(qlab(f.since))}</div>` : ""}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r num ${sgn(f.pf.pl)}">${p1(f.pf.pl,1)}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
   document.querySelectorAll("tr.go").forEach(r => r.onclick = () => { location.hash = `#/funds/${r.dataset.cik}`; });
-  document.querySelectorAll("th[data-sort]").forEach(th => th.onclick = () => {
-    const k = th.dataset.sort; FSORT[k] = FSORT[k] === 1 ? -1 : 1;
-    th.innerHTML = `Since quarter end ${FSORT[k] === 1 ? "▼" : "▲"}`;
-    $("#" + k).innerHTML = k === "intel" ? intelRows(F.intel) : concRows(F.conc || []);
+  document.querySelectorAll("th[data-t]").forEach(th => th.onclick = () => {
+    const t = th.dataset.t, k = th.dataset.k, S = FSORT[t];
+    S.d = S.k === k && S.d === 1 ? -1 : 1; S.k = k;
+    viewFunds();
   });
 }
 function viewFund(cik){
@@ -295,7 +299,7 @@ function viewFund(cik){
     $("#hold").innerHTML = pf.rows.slice(0, n).map(x => `<tr><td><b>${esc(x.t || "–")}</b><div class="muted sm">${esc(x.n)}</div></td>
       <td class="r"><span class="num">${(x.w*100).toFixed(2)}%</span><div class="wbar"><i style="width:${Math.min(100, x.w / pf.rows[0].w * 100)}%"></i></div></td>
       <td>${actCell(x)}</td><td class="r">${shs(x.sh)}</td><td class="r">${big(x.v)}</td>
-      <td class="r" title="Shares added each quarter priced at that quarter-end's 13F price; held since ${esc(qlab(x.first))}">${x.cost ? "$" + x.cost.toFixed(2) : "–"} <span class="num ${sgn(x.pl)}">${p1(x.pl, 1)}</span></td>
+      <td class="r" title="Shares added each quarter priced at that quarter's average close; sales leave the average unchanged. Held since ${esc(qlab(x.first))}${x.early ? " (already held at the fund's first 13F: cost from then)" : ""}${x.chk ? ". The 13F's price for this position differs from the market price: reporting error in the filing" : ""}">${x.cost ? "$" + x.cost.toFixed(2) : "–"}${x.early ? "*" : ""} <span class="num ${sgn(x.pl)}">${p1(x.pl, 1)}</span>${x.chk ? ` <span class="dn" title="13F price differs from the market price">!</span>` : ""}</td>
       <td class="r">${x.px ? "$" + x.px.toFixed(2) : "–"}</td><td class="r ${sgn(x.since)}">${p1(x.since, 1)}</td></tr>`).join("");
     $("#hm").innerHTML = pf.rows.length > n ? `<button id="hb">Show all ${pf.rows.length}</button>` : "";
     if (pf.rows.length > n) $("#hb").onclick = () => { n = pf.rows.length; draw(); };
@@ -305,7 +309,7 @@ function viewFund(cik){
    <div class="muted">${f.manager ? esc(f.manager) + " · " : ""}${f.rank === "H" ? "Honorary mention" : "Rank " + f.rank} · ${qlab(pf.period)} 13F filed ${esc(pf.filed)} · ${big(pf.value)} in ${pf.n} US positions</div></div></div>
   <div class="tiles">${f.a5 != null ? `<div class="hl"><b>${p1(f.c5)}</b><span>5-year return (${p1(f.a5,1)}/yr)</span></div><div><b>${p1(f.a5 - X.a5,1).replace("%","")}</b><span>points a year ahead of XBI</span></div>
    <div><b>${f.beat} of 5</b><span>years ahead of XBI</span></div>` : `<div class="hl"><b>${p1(f.cs)}</b><span>since ${esc(qlab(f.since))} (${p1(f.as,1)}/yr)</span></div>`}<div><b>${p1(f.a3,1)}</b><span>3-year return per year</span></div></div>
-  <section class="card"><h4>Holdings, ${qlab(pf.period)}</h4><div class="metric">By share of the portfolio. Activity vs ${qlab(pf.prev)}. P&L = latest close vs estimated average cost.</div>
+  <section class="card"><h4>Holdings, ${qlab(pf.period)}</h4><div class="metric">By share of the portfolio. Activity vs ${qlab(pf.prev)}. P&L = latest close vs estimated average cost (each quarter's purchases at that quarter's average price). * = already held at the fund's first 13F (${qlab(pf.first13f)}): cost from then. ! = the filing's price differs from the market.</div>
    <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">% of Portfolio</th><th>Latest Activity</th><th class="r">Shares</th><th class="r">Value at Quarter End</th><th class="r">Est. Cost & P&L</th><th class="r">Latest Price</th><th class="r">Since Quarter End</th></tr></thead>
    <tbody id="hold"></tbody></table></div><div class="more" id="hm"></div></section>
   ${pf.sold.length ? `<section class="card"><h4>Sold out in ${qlab(pf.period)}</h4><div class="metric">${pf.sold.map(s => `<b>${esc(s.t || s.n)}</b> <span class="muted">${big(s.v)}</span>`).join(" · ")}</div></section>` : ""}

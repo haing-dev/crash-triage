@@ -129,3 +129,8 @@ table.fund{min-width:960px}
 .tag{display:inline-block;font-size:11px;font-weight:700;color:var(--eblue);border:1px solid var(--eblue);padding:1px 6px;white-space:nowrap}
 .wbar{height:4px;background:var(--g-pale);margin-top:4px;min-width:80px}.wbar i{display:block;height:4px;background:var(--deep)}
 .owner a#fl{color:var(--black);font-weight:700}.owner a#fl.on{color:var(--eblue)}
+.tag.r1,.tag.r2,.tag.r3,.tag.r4,.tag.r5,.tag.rh{color:#fff}
+.tag.r1{background:#1F40E6;border-color:#1F40E6}.tag.r2{background:#00A9F4;border-color:#00A9F4}.tag.r3{background:#0F9D8A;border-color:#0F9D8A}
+.tag.r4{background:#7C4DDB;border-color:#7C4DDB}.tag.r5{background:#D97706;border-color:#D97706}.tag.rh{background:#051C2C;border-color:#051C2C}
+.tag:not(.r1):not(.r2):not(.r3):not(.r4):not(.r5):not(.rh){color:var(--g-dark);border-color:var(--g-light)}
+.fund tr.grp td{background:#F3F5F8;border-top:2px solid var(--g-light);padding:8px;font-size:13px}
