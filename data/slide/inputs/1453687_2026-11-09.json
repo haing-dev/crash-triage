@@ -44,10 +44,53 @@
   "filed": "2026-03-09"
  },
  "insiders": {
-  "form4s": 1,
+  "form4s": 3,
   "from": "2026-08-11",
-  "to": "2026-12-02",
-  "trades": []
+  "to": "2026-12-04",
+  "trades": [
+   {
+    "date": "2026-12-01",
+    "filed": "2026-12-03",
+    "code": "S",
+    "value": 3099945,
+    "who": "Kalayoglu Murat"
+   },
+   {
+    "date": "2026-12-01",
+    "filed": "2026-12-03",
+    "code": "S",
+    "value": 3088040,
+    "who": "Kalayoglu Murat"
+   },
+   {
+    "date": "2026-12-01",
+    "filed": "2026-12-03",
+    "code": "S",
+    "value": 6705000,
+    "who": "Kalayoglu Murat"
+   },
+   {
+    "date": "2026-12-01",
+    "filed": "2026-12-03",
+    "code": "S",
+    "value": 3099945,
+    "who": "Hoge Elizabeth"
+   },
+   {
+    "date": "2026-12-01",
+    "filed": "2026-12-03",
+    "code": "S",
+    "value": 3088040,
+    "who": "Hoge Elizabeth"
+   },
+   {
+    "date": "2026-12-01",
+    "filed": "2026-12-03",
+    "code": "S",
+    "value": 18392,
+    "who": "Hoge Elizabeth"
+   }
+  ]
  },
  "drug": null,
  "trials": {
@@ -56,9 +99,9 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT06799247",
+    "nct": "NCT06038474",
     "drugs": [
-     "Decartes-08"
+     "Descartes-08"
     ]
    },
    {
@@ -68,15 +111,15 @@
     ]
    },
    {
-    "nct": "NCT06038474",
+    "nct": "NCT07089121",
     "drugs": [
      "Descartes-08"
     ]
    },
    {
-    "nct": "NCT07089121",
+    "nct": "NCT06799247",
     "drugs": [
-     "Descartes-08"
+     "Decartes-08"
     ]
    }
   ]
