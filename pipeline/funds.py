@@ -33,7 +33,11 @@ from common import DATA, closes, get, universe
 
 # Books (tabs of the fund site): same method, own candidate funds, own sector benchmark. Pick with FUNDS_BOOK.
 BOOKS = {"biotech": {"dir": "funds", "bench": "XBI", "key": "XBI", "min_val": 5e8, "extra": []},
-         "resources": {"dir": "funds_resources", "bench": "XME", "key": "T:XME", "min_val": 2.5e8, "extra": ["XME", "GDX"]}}
+         "resources": {"dir": "funds_resources", "bench": "XME", "key": "T:XME", "min_val": 2.5e8, "extra": ["XME", "GDX"]},
+         "energy": {"dir": "funds_energy", "bench": "XLE", "key": "T:XLE", "min_val": 2.5e8, "extra": ["XLE"]},
+         "financials": {"dir": "funds_financials", "bench": "XLF", "key": "T:XLF", "min_val": 2.5e8, "extra": ["XLF"]},
+         "tech": {"dir": "funds_tech", "bench": "XLK", "key": "T:XLK", "min_val": 2.5e8, "extra": ["XLK"]},
+         "special": {"dir": "funds_special", "bench": "IWM", "key": "T:IWM", "min_val": 2.5e8, "extra": ["IWM"]}}
 BOOK = os.environ.get("FUNDS_BOOK", "biotech")
 CFG = BOOKS[BOOK]
 D0 = DATA / "funds"                      # shared by all books: CUSIP map, prices, latest closes, Twelve Data budget
@@ -733,7 +737,7 @@ def build():
                 continue
             rq = fund_returns(h, fg)
             have = [q for q in qs if q in rq]
-            e = {"cik": cik, "name": c["name"], "manager": c.get("manager", ""), "type": "honorary", "rank": "H",
+            e = {"cik": cik, "name": c["name"], "manager": " · ".join(x for x in (c.get("manager", ""), c.get("style", "")) if x), "type": "honorary", "rank": "H",
                  "scope": c.get("scope", ""),
                  "since": have[0] if have else None, "c5": None, "a5": None, "c3": None, "a3": None, "beat": None}
             if all(q in rq for q in q5):
@@ -761,7 +765,7 @@ def build():
         s["consistent"] = s["a5"] > bs[SB]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
         s["coverage"] = statistics.median(rq[q][2] for q in q5)
         s["quarters"] = [[q, rq[q][0], rq[q][1]] for q in q5]
-        rows.append({"cik": cik, "name": c["name"], "manager": c.get("manager", ""), "type": c.get("type", ""),
+        rows.append({"cik": cik, "name": c["name"], "manager": " · ".join(x for x in (c.get("manager", ""), c.get("style", "")) if x), "type": c.get("type", ""),
                      "scope": c.get("scope", ""), **s})
     rows.sort(key=lambda r: -r["a5"])
     top = [r for r in rows if r["consistent"] and r["type"] != "venture"][:SHOW]   # venture firms: listed, not ranked

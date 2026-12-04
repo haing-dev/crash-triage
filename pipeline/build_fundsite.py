@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "fundsite_out"
-BOOKS = {"biotech": "funds", "resources": "funds_resources"}
+BOOKS = {"biotech": "funds", "resources": "funds_resources", "energy": "funds_energy",
+         "financials": "funds_financials", "tech": "funds_tech", "special": "funds_special"}
 
 if OUT.exists():
     shutil.rmtree(OUT)

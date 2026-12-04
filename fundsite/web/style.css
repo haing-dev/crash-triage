@@ -20,7 +20,7 @@ a{color:var(--eblue);text-decoration:none}a:hover{text-decoration:underline}
 .kind button{font:inherit;font-size:16px;border:0;background:none;padding:20px 0;color:var(--g-dark);cursor:pointer}
 .kind button:hover{color:var(--black)}
 .kind button.on{color:var(--black);font-weight:700}
-nav{display:flex;gap:28px;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:0 22px;margin-left:auto}
 nav a{font-size:14px;color:var(--g-dark);padding:20px 0;cursor:pointer}
 nav a:hover{color:var(--black);text-decoration:none}
 nav a.on{color:var(--black);font-weight:700}

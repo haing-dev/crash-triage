@@ -2,7 +2,8 @@
    Data: data/<book>.json built by crash-triage pipeline/funds.py (FUNDS_BOOK=<book>); whole site behind the owner login. */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const TITLE = { biotech: "Top biotech investors", resources: "Top natural-resources investors" };
+const TITLE = { biotech: "Top biotech investors", resources: "Top mining & materials investors", energy: "Top energy investors",
+  financials: "Top financials & fintech investors", tech: "Top tech & AI investors", special: "Top special-situations investors" };
 const DATA = {};
 let BOOK = "biotech", FUNDS = null;
 const p1 = (v, d = 0) => v == null ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(d)}%`;
@@ -107,7 +108,7 @@ function route(){
   document.querySelectorAll("nav a[data-book]").forEach(a => a.classList.toggle("on", a.dataset.book === BOOK));
   document.title = TITLE[BOOK];
   if (!FUNDS) { $("#app").innerHTML = `<p class="empty">Could not load the data.</p>`; return; }
-  if (FUNDS.pending || !FUNDS.funds) {
+  if (FUNDS.pending || !FUNDS.funds || (!FUNDS.funds.length && !(FUNDS.honorary || []).length && !(FUNDS.others || []).length)) {
     $("#app").innerHTML = `<div class="toprow"><div><h1>${esc(TITLE[BOOK])}</h1><div class="muted">Being built: the funds' 13F filings and prices are still loading (updated ${esc(FUNDS.updated || "")}). Check back after the next daily update.</div></div></div>`;
     return;
   }

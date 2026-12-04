@@ -1,13 +1,13 @@
 name: funds
-# Fund Tracker site (two books: biotech, resources): 13F filings (SEC), CUSIP -> ticker (OpenFIGI), prices (Twelve Data,
+# Fund Tracker site (books = tabs: biotech, resources (mining & materials), energy, financials, tech, special): 13F filings (SEC), CUSIP -> ticker (OpenFIGI), prices (Twelve Data,
 # Massive), then returns, ranking, portfolios and accumulation (pipeline/funds.py, FUNDS_BOOK=<book>).
-# fundsite.yml publishes data/funds/funds.json and data/funds_resources/funds.json.
+# fundsite.yml publishes each book's data/<dir>/funds.json.
 on:
   schedule:
     - cron: "17 14 * * *"                  # daily
     - cron: "47 1,5,9,18,22 1-17 2,5,8,11 *"  # 13F filing weeks (deadline ~45 days after each quarter end): 5 more checks a day
   push:
-    paths: ["pipeline/funds.py", "data/funds/candidates.csv", "data/funds_resources/candidates.csv", ".github/workflows/funds.yml"]
+    paths: ["pipeline/funds.py", "data/funds*/candidates.csv", ".github/workflows/funds.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,7 +17,7 @@ jobs:
   run:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,26 +30,26 @@ jobs:
         run: |
           cd pipeline
           run() { set +e; python funds.py "$@" > ../funds.log 2>&1; rc=$?; set -e; tail -25 ../funds.log | sed "s/^/::notice::$FUNDS_BOOK $1: /"; \
-                  if [ $rc -ne 0 ]; then tail -40 ../funds.log | sed 's/^/::error::/'; exit 1; fi; }
-          export FUNDS_BOOK=biotech
-          run collect --minutes 8 --figi 15
-          run prices --td 150
-          run build
-          export FUNDS_BOOK=resources
-          run collect --minutes 25 --figi 20
-          run prices --td 300                   # one daily Twelve Data budget for both books (TD_DAY in funds.py)
-          run build
-          export FUNDS_BOOK=biotech
-          run collect --minutes 5 --figi 3      # older 13Fs of the funds shown (cost estimates)
-          run build
-          export FUNDS_BOOK=resources
-          run collect --minutes 8 --figi 3
-          run build
+                  if [ $rc -ne 0 ]; then tail -40 ../funds.log | sed 's/^/::error::/'; FAIL=1; fi; }   # one book failing does not stop the others
+          # first pass: new 13Fs, CUSIP mapping, prices (one shared Twelve Data budget, TD_DAY in funds.py), build
+          for spec in biotech:6:120 resources:6:60 energy:10:60 financials:10:60 tech:10:60 special:10:60; do
+            IFS=: read b m td <<< "$spec"; export FUNDS_BOOK=$b
+            run collect --minutes $m --figi 10
+            run prices --td $td
+            run build
+          done
+          # second pass: older 13Fs of the funds shown (cost estimates)
+          for b in biotech resources energy financials tech special; do
+            export FUNDS_BOOK=$b
+            run collect --minutes 3 --figi 3
+            run build
+          done
+          exit ${FAIL:-0}
       - if: always()
         run: |
           git config user.name "crash-triage-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/funds data/funds_resources
+          git add data/funds data/funds_resources data/funds_energy data/funds_financials data/funds_tech data/funds_special
           git commit -q -m "funds data [skip ci]" || true
           for i in 1 2 3 4 5 6; do git pull --rebase -q && git push -q && break; sleep $((i*9)); done
       - if: always()
