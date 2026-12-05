@@ -47,7 +47,7 @@
  "insiders": {
   "form4s": 4,
   "from": "2026-08-22",
-  "to": "2026-12-04",
+  "to": "2026-12-05",
   "trades": [
    {
     "date": "2026-11-23",
@@ -282,20 +282,13 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT07763015",
+    "nct": "NCT04951219",
     "drugs": [
      "Resmetirom"
     ]
    },
    {
-    "nct": "NCT03900429",
-    "drugs": [
-     "MGL-3196",
-     "Liver Biopsy"
-    ]
-   },
-   {
-    "nct": "NCT05500222",
+    "nct": "NCT07763015",
     "drugs": [
      "Resmetirom"
     ]
@@ -307,9 +300,16 @@
     ]
    },
    {
-    "nct": "NCT04951219",
+    "nct": "NCT05500222",
     "drugs": [
      "Resmetirom"
+    ]
+   },
+   {
+    "nct": "NCT03900429",
+    "drugs": [
+     "MGL-3196",
+     "Liver Biopsy"
     ]
    }
   ]
