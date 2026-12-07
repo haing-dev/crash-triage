@@ -38,7 +38,7 @@ BOOKS = {"biotech": {"dir": "funds", "bench": "XBI", "key": "XBI", "min_val": 5e
          "financials": {"dir": "funds_financials", "bench": "XLF", "key": "T:XLF", "min_val": 2.5e8, "extra": ["XLF"]},
          "tech": {"dir": "funds_tech", "bench": "XLK", "key": "T:XLK", "min_val": 2.5e8, "extra": ["XLK"]},
          "special": {"dir": "funds_special", "bench": "IWM", "key": "T:IWM", "min_val": 2.5e8, "extra": ["IWM"]},
-         "generalist": {"dir": "funds_generalist", "bench": "SPY", "key": "SPY", "min_val": 1e9, "extra": []}}
+         "generalist": {"dir": "funds_generalist", "bench": "SPY", "key": "SPY", "min_val": 1e9, "extra": [], "show": 25}}
 BOOK = os.environ.get("FUNDS_BOOK", "biotech")
 CFG = BOOKS[BOOK]
 D0 = DATA / "funds"                      # shared by all books: CUSIP map, prices, latest closes, Twelve Data budget
@@ -769,7 +769,7 @@ def build():
         rows.append({"cik": cik, "name": c["name"], "manager": " · ".join(x for x in (c.get("manager", ""), c.get("style", "")) if x), "type": c.get("type", ""),
                      "scope": c.get("scope", ""), **s})
     rows.sort(key=lambda r: -r["a5"])
-    top = [r for r in rows if r["consistent"] and r["type"] != "venture"][:SHOW]   # venture firms: listed, not ranked
+    top = [r for r in rows if r["consistent"] and r["type"] != "venture"][:CFG.get("show", SHOW)]   # venture firms: listed, not ranked
     st = state()
     st["final"] = [r["cik"] for r in top] + [e["cik"] for e in honor]
     save_state(st)
