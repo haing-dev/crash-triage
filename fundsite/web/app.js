@@ -3,7 +3,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const TITLE = { biotech: "Top biotech investors", resources: "Top mining & materials investors", energy: "Top energy investors",
-  financials: "Top financials & fintech investors", tech: "Top tech & AI investors", special: "Top special-situations investors" };
+  financials: "Top financials & fintech investors", tech: "Top tech & AI investors", special: "Top special-situations investors", generalist: "Top generalist investors" };
 const DATA = {};
 let BOOK = "biotech", FUNDS = null;
 const p1 = (v, d = 0) => v == null ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(d)}%`;

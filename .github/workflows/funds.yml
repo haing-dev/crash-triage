@@ -33,14 +33,14 @@ jobs:
           run() { set +e; python funds.py "$@" > ../funds.log 2>&1; rc=$?; set -e; tail -25 ../funds.log | sed "s/^/::notice::$FUNDS_BOOK $1: /"; \
                   if [ $rc -ne 0 ]; then tail -40 ../funds.log | sed 's/^/::error::/'; FAIL=1; fi; }   # one book failing does not stop the others
           # first pass: new 13Fs, CUSIP mapping, prices (one shared Twelve Data budget, TD_DAY in funds.py), build
-          for spec in biotech:6:120 resources:6:60 energy:10:60 financials:10:60 tech:10:60 special:10:60; do
+          for spec in biotech:6:120 resources:6:60 energy:10:60 financials:10:60 tech:10:60 special:10:60 generalist:12:60; do
             IFS=: read b m td <<< "$spec"; export FUNDS_BOOK=$b
             run collect --minutes $m --figi 10
             run prices --td $td
             run build
           done
           # second pass: older 13Fs of the funds shown (cost estimates)
-          for b in biotech resources energy financials tech special; do
+          for b in biotech resources energy financials tech special generalist; do
             export FUNDS_BOOK=$b
             run collect --minutes 3 --figi 3
             run build
@@ -50,7 +50,7 @@ jobs:
         run: |
           git config user.name "crash-triage-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/funds data/funds_resources data/funds_energy data/funds_financials data/funds_tech data/funds_special
+          git add data/funds data/funds_resources data/funds_energy data/funds_financials data/funds_tech data/funds_special data/funds_generalist
           git commit -q -m "funds data [skip ci]" || true
           # -X theirs = on a conflict keep this run's data files (they are newer); abort a failed rebase before retrying
           for i in 1 2 3 4 5 6; do git pull --rebase -X theirs -q && git push -q && break; git rebase --abort 2>/dev/null; sleep $((i*9)); done
