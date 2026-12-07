@@ -176,7 +176,11 @@ def collect(minutes, figi_minutes=15):
         old_format = lp.exists() and any(len(x) == 3 for x in json.loads(lp.read_text()))   # lists without amendments
         if done.get(cik, "") < date.today().isoformat() or old_format:
             try:
-                lst = thirteenf_list(cik)
+                lst = [list(x) for x in thirteenf_list(cik)]
+                pc = (c.get("prev_cik") or "").strip()
+                if pc:                                   # same manager, earlier 13F filer (e.g. Greenlight -> DME)
+                    first = min((x[0] for x in lst), default="9999")
+                    lst = sorted(lst + [list(x) + [pc.zfill(10)] for x in thirteenf_list(pc) if x[0] < first])
             except Exception as e:  # noqa: BLE001
                 print(cik, "list failed", str(e)[:120])
                 continue
@@ -188,11 +192,12 @@ def collect(minutes, figi_minutes=15):
         start = HIST_FROM if cik in final else "2020-09-30"
         for item in lst:
             rd, fd, acc = item[:3]
+            src = item[4] if len(item) > 4 else cik      # filer that holds this period
             if rd < start or time.time() > t_end:
                 continue
             for afd, aacc in (item[3] if len(item) > 3 else []):     # the latest restatement replaces the original
                 try:
-                    if amend_type(cik, aacc, st) == "RESTATEMENT":
+                    if amend_type(src, aacc, st) == "RESTATEMENT":
                         fd, acc = afd, aacc
                 except Exception as e:  # noqa: BLE001
                     print(cik, rd, "amendment check failed", str(e)[:80])
@@ -201,7 +206,7 @@ def collect(minutes, figi_minutes=15):
             if p.exists() and json.loads(p.read_text()).get("accession") == acc:
                 continue
             try:
-                b = info_table(cik, acc)
+                b = info_table(src, acc)
                 rows = parse_table(b, fd) if b else []
             except Exception as e:  # noqa: BLE001
                 print(cik, rd, "failed", str(e)[:120])
