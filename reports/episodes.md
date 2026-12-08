@@ -1,7 +1,7 @@
 # Episodes
 scanned 983 price files
 
-## crash: 1001
+## crash: 1004
 
 | Year | Count |
 |---|---|
@@ -11,9 +11,9 @@ scanned 983 price files
 | 2023 | 181 |
 | 2024 | 207 |
 | 2025 | 189 |
-| 2026 | 153 |
+| 2026 | 156 |
 
-## slide: 3194
+## slide: 3197
 
 | Year | Count |
 |---|---|
@@ -22,5 +22,5 @@ scanned 983 price files
 | 2023 | 590 |
 | 2024 | 567 |
 | 2025 | 457 |
-| 2026 | 427 |
+| 2026 | 430 |
 
