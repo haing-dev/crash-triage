@@ -1,0 +1,114 @@
+{
+ "id": "1601830_2026-12-04",
+ "kind": "slide",
+ "cik": "1601830",
+ "name": "RECURSION PHARMACEUTICALS, INC.",
+ "date": "2026-12-04",
+ "asof": "2026-12-04",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-04",
+  "adj_close": 3.21
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 549853000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001601830-26-000145"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 183353000.0,
+  "capex": 451000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-10-26",
+  "shares": 622759259
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 2030000000,
+  "as_of": "2025-06-30",
+  "filed": "2026-02-25"
+ },
+ "insiders": {
+  "form4s": 11,
+  "from": "2026-09-05",
+  "to": "2026-12-08",
+  "trades": [
+   {
+    "date": "2026-11-03",
+    "filed": "2026-11-04",
+    "code": "S",
+    "value": 155200,
+    "who": "Borgeson Blake"
+   },
+   {
+    "date": "2026-10-06",
+    "filed": "2026-10-07",
+    "code": "S",
+    "value": 242000,
+    "who": "Borgeson Blake"
+   },
+   {
+    "date": "2026-10-06",
+    "filed": "2026-10-07",
+    "code": "S",
+    "value": 125000,
+    "who": "HERSHBERG ROBERT"
+   },
+   {
+    "date": "2026-09-08",
+    "filed": "2026-09-10",
+    "code": "S",
+    "value": 78822,
+    "who": "Khan Najat"
+   }
+  ]
+ },
+ "drug": null,
+ "trials": {
+  "query": "recursion pharmaceuticals",
+  "other_trials": 4,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT07819136",
+    "drugs": [
+     "REC-7735"
+    ]
+   },
+   {
+    "nct": "NCT05552755",
+    "drugs": [
+     "REC-4881"
+    ]
+   },
+   {
+    "nct": "NCT06678659",
+    "drugs": [
+     "REC-1245"
+    ]
+   },
+   {
+    "nct": "NCT05985655",
+    "drugs": [
+     "GTAEXS617",
+     "SoC"
+    ]
+   }
+  ]
+ }
+}

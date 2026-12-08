@@ -47,7 +47,7 @@
  "insiders": {
   "form4s": 6,
   "from": "2026-08-19",
-  "to": "2026-12-07",
+  "to": "2026-12-08",
   "trades": [
    {
     "date": "2026-12-01",
@@ -86,22 +86,7 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT05356741",
-    "drugs": [
-     "VIR-5818",
-     "pembrolizumab"
-    ]
-   },
-   {
     "nct": "NCT07142811",
-    "drugs": [
-     "Tobevibart",
-     "Elebsiran",
-     "Bulevirtide"
-    ]
-   },
-   {
-    "nct": "NCT07128550",
     "drugs": [
      "Tobevibart",
      "Elebsiran",
@@ -114,6 +99,21 @@
      "VIR-2218",
      "VIR-3434",
      "NRTI"
+    ]
+   },
+   {
+    "nct": "NCT05356741",
+    "drugs": [
+     "VIR-5818",
+     "pembrolizumab"
+    ]
+   },
+   {
+    "nct": "NCT07128550",
+    "drugs": [
+     "Tobevibart",
+     "Elebsiran",
+     "Bulevirtide"
     ]
    }
   ]
