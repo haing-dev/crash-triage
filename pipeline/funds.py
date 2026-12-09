@@ -11,6 +11,20 @@ Method (hedgefollow.com's "manager-weighted" return, START weights, as verified 
   quarters chained. 5 years = the last 20 quarters with a result, 3 years = the last 12.
 Consistent = 5-year annualised MW above XBI and above SPY over the same quarters AND ahead of XBI in at least 3 of
   the 5 four-quarter blocks. The page shows the 20 consistent funds with the highest 5-year MW return.
+Prices (2026-12-09; reasons, checks and before / after in stock-screener docs/research/equity/fund_tracker/):
+  1. Daily price file, guarded (qret): the price at each quarter end must be at most a week old (an older one = the
+     security was not trading, or the ticker's file holds another company's earlier history); a security that
+     stopped trading inside the quarter exits at its last close; no one-day move of 20x up / 50x down in between.
+  2. The file must be the security (fits): its quarterly returns are compared with the filings' own prices; a file
+     that matches fewer than half of 4+ quarters is dropped, and a file reached only by CUSIP prefix under another
+     company name must have matched. A split the vendor has not applied yet is repaired from the filings (repair).
+  3. No usable file: the quarter-end price in the filings themselves (13F value / shares), when two or more filers
+     agree within 3% at both quarter ends (filing_prices, filing_ret; splits read from holders' share counts).
+  4. Otherwise the holding is unpriced and left out of that quarter. Coverage rule: a fund is ranked only if at least
+     80% of its top-20 value is priced in every one of the 20 quarters; the rest are listed with the failing quarter.
+  The newest quarter is used once the ticker files have been refetched after it (last_quarter).
+After-filing return (after_filing): the same top 20 bought at the first close after each 13F was filed and held to
+  the first close after the next filing, with the sector benchmark over the same dates. Daily prices only.
 Estimated average cost (break-even), HedgeFollow style: positions tracked by company (CUSIP changes merged), shares put on
   today's share basis using the split-adjusted price series; shares added in a quarter priced at that quarter's
   average close (13F quarter-end price before daily prices exist); sales leave the average unchanged. P&L = latest / cost - 1.
@@ -63,6 +77,20 @@ MK = os.environ.get("MASSIVE_API_KEY", "")
 FIGI_KEY = os.environ.get("OPENFIGI_API_KEY", "")
 DOLLARS_FROM = "2023-01-03"
 US_EXCH = {"US", "UN", "UW", "UQ", "UA", "UR", "UP", "UV", "UF"}               # 13F values are in $ thousands before this filing date, whole $ after
+# Price guards, prices from the filings, coverage rule, after-filing return (2026-12-09; reasons and tests in
+# stock-screener docs/research/equity/fund_tracker/review_2026-12-08 and fixes_2026-12-09).
+STALE = 7                                # days: a close counts for a date only if it is at most this much older
+JUMP_UP, JUMP_DN = 20.0, 50.0            # one-day move beyond these inside a holding period = two securities in one file
+FIT_TOL = 0.05                           # a price file matches the filings in a quarter if its return is within this
+MIN_COV = 0.80                           # ranked only if every one of the 20 quarters has this share of the top-20 value priced
+FIL_LO, FIL_HI = -0.95, 4.0              # a quarterly return read from the filings outside these bounds = reporting error
+FIL_MIN, FIL_TOL = 2, 0.03               # filers that must agree (within 3% of the median) on a quarter-end price
+# split factors looked for in holders' share counts: forward n:1, and reverse 1:n from 1:5 (reported under the old
+# CUSIP for a quarter; "sold exactly half" is too common a trade to read 1:2 to 1:4 from the counts)
+FACTORS = [1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 15.0, 20.0, 25.0, 50.0] + \
+          [1.0 / n for n in (5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50)]
+READY_DAYS, READY_SHARE = 25, 0.01       # the newest quarter is used once under 1% of the top-20 value waits for a
+                                         # refreshed price file, or 25 days after the quarter end
 
 
 def qends(a, b):
@@ -83,6 +111,10 @@ def nextq(a):
 
 def prevq(b):
     return qends((date.fromisoformat(b) - timedelta(days=100)).isoformat(), b)[-2]
+
+
+def _shift(d, k):
+    return (date.fromisoformat(d) + timedelta(days=k)).isoformat()
 
 
 def candidates():
@@ -349,11 +381,22 @@ def name_maps():
     return _NM
 
 
+def _same_name(a, b):
+    """Same company by name: the first four letters or digits agree (13F issuer names are abbreviated)."""
+    a, b = (re.sub(r"^THE", "", re.sub(r"[^A-Z0-9]", "", (n or "").upper().replace("&", "AND"))) for n in (a, b))
+    return bool(a) and a[:4] == b[:4]
+
+
 def security(cusip, fg, name="", asof=None):
     """(price key, ticker, name): price key = universe CIK, 'SPY'/'XBI', 'T:<ticker>' (data/funds/prices) or None.
     name = the 13F issuer name: used only when the CUSIP has no ticker mapping. asof = a date the security must still
     trade on: a universe price file that ended more than 10 days before it belongs to an earlier company with the
-    same ticker (reused tickers), so the ticker's own feed is used instead."""
+    same ticker (reused tickers), so the ticker's own feed is used instead.
+    A price file is used only while it fits the CUSIP (fits(): its quarterly returns against the filings' own
+    prices). A file reached only through the CUSIP's first six characters, under another company name, has to prove
+    itself: the screener's CUSIP list also holds companies' stakes in OTHER companies (Gilead for Galapagos, Caribou
+    for Intellia), and a reverse merger keeps the file under a new name (Aerovate -> Jade), so names alone cannot
+    tell the two apart. A split the vendor has not applied yet is repaired on the way out (repair())."""
     u, by_t, by6 = uni_maps()
     f = fg.get(cusip) or {}
     t = (f.get("t") or "").upper().replace("/", ".")
@@ -361,21 +404,28 @@ def security(cusip, fg, name="", asof=None):
         t = ""                                  # old mapping that picked a foreign listing
     if t in ("SPY", "XBI"):
         return t, t, f.get("n", t)
+
+    def uni(cik, weak):
+        if cik and cik in u and (DATA / "prices" / f"{cik}.csv").exists():
+            ds = series(cik)[0]
+            stale = asof and (not ds or ds[-1] < _shift(asof[:10], -10))
+            if (not stale or not t) and fits(cusip, cik, weak and not _same_name(name or f.get("n"), u[cik].get("name"))):
+                repair(cusip, cik)
+                return cik, (u[cik].get("ticker") or t), (u[cik].get("name") or f.get("n", ""))
+        return None
+
     cik = by_t.get(t) if t else None
-    if not cik and cusip[:6] in by6:
-        cik = by6[cusip[:6]]
-    if not t and not cik and name:
+    got = uni(cik, False) if cik else (uni(by6[cusip[:6]], True) if cusip[:6] in by6 else None)
+    if not got and not t and name:
         by_u, by_s = name_maps()
         k = norm_name(name)
-        cik = by_u.get(k)
-        if not cik:
+        got = uni(by_u.get(k), False)
+        if not got:
             t = by_s.get(k, "")
-    if cik and cik in u and (DATA / "prices" / f"{cik}.csv").exists():
-        ds = series(cik)[0]
-        stale = asof and (not ds or ds[-1] < (date.fromisoformat(asof[:10]) - timedelta(days=10)).isoformat())
-        if not stale or not t:
-            return cik, (u[cik].get("ticker") or t), (u[cik].get("name") or f.get("n", ""))
-    if t:
+    if got:
+        return got
+    if t and fits(cusip, "T:" + t):
+        repair(cusip, "T:" + t)
         return "T:" + t, t, f.get("n", "")
     return None, "", f.get("n", "")
 
@@ -405,6 +455,225 @@ def close_on(key, d):
     ds, cs = series(key)
     i = bisect_right(ds, d) - 1
     return (cs[i], ds[i]) if i >= 0 else (None, None)
+
+
+# ------------------------------------------------------------------------------------------- price guards
+_PST = None
+
+
+def known_to(key):
+    """Date up to which a price file is complete: the day a ticker file was fetched ('9999' once the vendor no longer
+    has the ticker: the file is final), or the last trading day in the screener's own files (refreshed daily)."""
+    global _PST
+    if key.startswith("T:"):
+        if _PST is None:
+            pp = D0 / "prices_state.json"
+            _PST = json.loads(pp.read_text()) if pp.exists() else {}
+        g = _PST.get(key[2:], "")
+        return "9999" if g.startswith("none:") else g
+    ds = series("SPY")[0]
+    return ds[-1] if ds else ""
+
+
+def _last_day(key, j):
+    """True when row j is the security's last trading day and not just the edge of a file waiting for a refresh:
+    the file goes on only after a hole, or it is known to be complete more than a week beyond that day."""
+    ds = series(key)[0]
+    return j < len(ds) - 1 or known_to(key) > _shift(ds[j], STALE)
+
+
+def _window(key, i, j):
+    """Close ratio between rows i and j of a price file; None when a one-day move in between is too large to be one
+    security (a ticker file that changes company half-way)."""
+    cs = series(key)[1]
+    if i < 0 or j < i or cs[i] <= 0 or cs[j] <= 0:
+        return None
+    for k in range(i + 1, j + 1):
+        if cs[k - 1] <= 0 or not 1 / JUMP_DN < cs[k] / cs[k - 1] < JUMP_UP:
+            return None
+    return cs[j] / cs[i]
+
+
+def qret(key, a, b):
+    """Price return from quarter end a to quarter end b out of the daily price file, or None. The start price must
+    be dated within a week before a: an older one means the security was not trading then, or the file holds another
+    company's earlier history under the same ticker. The end price likewise, unless the security stopped trading
+    inside the quarter (bought, merged, delisted): then its last close is the exit price."""
+    if not key:
+        return None
+    ds = series(key)[0]
+    i, j = bisect_right(ds, a) - 1, bisect_right(ds, b) - 1
+    if i < 0 or ds[i] < _shift(a, -STALE):
+        return None
+    if ds[j] < _shift(b, -STALE) and not (j > i and _last_day(key, j)):
+        return None
+    r = _window(key, i, j)
+    return None if r is None else r - 1
+
+
+def aret(key, fa, fb):
+    """Price return for someone who follows the filings: bought at the first close after a 13F became public (fa),
+    held to the first close after the next one did (fb). None when the security could not be bought then (it had
+    stopped trading, or the file has no price) or the file fails a guard."""
+    if not key:
+        return None
+    ds = series(key)[0]
+    i, j = bisect_right(ds, fa), bisect_right(ds, fb)
+    if i >= len(ds) or ds[i] > _shift(fa, STALE):
+        return None
+    if j >= len(ds) or ds[j] > _shift(fb, STALE):          # no close after the next filing: its last close, if that
+        j = bisect_right(ds, fb) - 1                       # was its last trading day
+        if j < i or not _last_day(key, j):
+            return None
+    r = _window(key, i, j)
+    return None if r is None else r - 1
+
+
+# ------------------------------------------------------------------------------------------- prices from the filings
+_FIL = None
+
+
+def filing_prices():
+    """Quarter-end prices read from the 13F filings themselves. Every row carries value and shares, so value / shares
+    is the price the filer used for that CUSIP at the quarter end; retired CUSIPs that no ticker lookup resolves
+    (companies since bought, merged or re-registered) are priced this way. All stored filings of all books are read.
+    Returns (P, N, SH): P[cusip][quarter] = median price over filers, kept only when 2+ filers agree within 3% of the
+    median (or there is a single filer: N = 1); N = the number of filers that agree; SH[cusip][filer][quarter] = the
+    filer's share count (to see splits)."""
+    global _FIL
+    if _FIL is None:
+        px, SH = {}, {}
+        for p in DATA.glob("funds*/13f/*/*.json"):
+            if p.name.startswith("_"):
+                continue
+            j = json.loads(p.read_text())
+            q = j["period"]
+            if q < WINDOW_FROM:
+                continue
+            agg = {}
+            for r in units_fix(j["rows"]):
+                if r[3] > 0 and r[4] > 0:
+                    x = agg.setdefault(r[0], [0.0, 0.0])
+                    x[0] += r[3]
+                    x[1] += r[4]
+            for c, (v, s) in agg.items():
+                px.setdefault(c, {}).setdefault(q, {})[p.parent.name] = v / s     # one price per filer (CIK folder)
+                SH.setdefault(c, {}).setdefault(p.parent.name, {})[q] = s
+        P, N = {}, {}
+        for c, d in px.items():
+            for q, by in d.items():
+                m = statistics.median(by.values())
+                n = sum(abs(v / m - 1) <= FIL_TOL for v in by.values())
+                if len(by) == 1 or n >= 2:
+                    P.setdefault(c, {})[q] = m
+                    N.setdefault(c, {})[q] = n
+        _FIL = (P, N, SH)
+    return _FIL
+
+
+def filing_split(cusip, a, b, raw):
+    """Split between quarter ends a and b, read from the share counts of the filers who held at both. A split puts
+    every holder who did not trade on exactly the same factor and leaves nobody unchanged. Adding half or doubling a
+    position are also common trades, so the price has to agree: raw = the filings' price ratio b / a, which a split
+    divides by the factor. Returns the factor (2+ holders exactly on it), 1.0 for no split, None when the counts
+    could be read either way (then the filings give no return for this quarter)."""
+    rat = [d[b] / d[a] for d in filing_prices()[2].get(cusip, {}).values() if a in d and b in d]
+    if not rat:
+        return 1.0
+    hit = lambda f, tol: sum(abs(r / f - 1) < tol for r in rat)             # exact = within 0.1%, near = within 2%
+    fell = lambda f: abs(math.log(raw * f)) < abs(math.log(raw))            # the price moved against the share count
+    same = hit(1.0, 0.001)
+    best = max(FACTORS, key=lambda f: (hit(f, 0.001), hit(f, 0.02)))
+    k = hit(best, 0.001)
+    if k >= 2 and k >= 5 * same:
+        return best if fell(best) or (k >= 3 and 2 * k >= len(rat)) else None
+    if any(fell(f) and (hit(f, 0.001) == 1 or hit(f, 0.02) >= 2) and hit(f, 0.02) > same for f in FACTORS):
+        return None                                  # one exact holder, or a loose cluster, and the price agrees
+    if raw >= 1.8 and max(rat) <= 0.25:
+        return None                                  # every count down 75%+ as the price jumps: a reverse split
+    med = statistics.median(rat)                     # a split every holder traded around (large, busy stocks): the
+    if not same and any(f >= 2 and hit(f, 0.02) and abs(med / f - 1) <= 0.15 and 0.75 <= raw * f <= 1.33 for f in FACTORS):
+        return None                                  # counts cluster on a factor that also undoes the price fall
+    return 1.0
+
+
+def filing_ret(cusip, a, b):
+    """(price return a -> b read from the filings, number of filers behind it), or (None, 0)."""
+    P, N, _ = filing_prices()
+    d = P.get(cusip) or {}
+    if a not in d or b not in d or d[a] <= 0:
+        return None, 0
+    raw = d[b] / d[a]
+    f = filing_split(cusip, a, b, raw)
+    if f is None or not FIL_LO < raw * f - 1 < FIL_HI:
+        return None, 0
+    return raw * f - 1, min(N[cusip][a], N[cusip][b])
+
+
+_FIT = {}
+
+
+def fits(cusip, key, proof=False):
+    """Is this price file the security with this CUSIP? Checked against the filings: in a quarter where 2+ filers
+    agree on the CUSIP's price at both ends, the file's return should be within 5% of theirs (unrelated companies
+    match about one quarter in eight; the same security nearly always, a spin-off quarter aside). With 4+ such
+    quarters, a file that matches fewer than half is not this security. proof=True (file reached by the CUSIP's
+    first six characters under another company name): used only when it has matched, in 2+ quarters and at least
+    half of them; here a single filer's quarter counts too."""
+    v = _FIT.get((cusip, key))
+    if v is None:
+        n = m = n1 = m1 = 0
+        d = filing_prices()[0].get(cusip) or {}
+        for a in sorted(d):
+            b = nextq(a)
+            if b not in d:
+                continue
+            y, k = filing_ret(cusip, a, b)
+            x = qret(key, a, b) if y is not None else None
+            if x is not None:
+                ok = abs((1 + x) / (1 + y) - 1) <= FIT_TOL
+                n1, m1 = n1 + 1, m1 + ok
+                if k >= FIL_MIN:
+                    n, m = n + 1, m + ok
+        v = _FIT[(cusip, key)] = (n, m, n1, m1)
+    n, m, n1, m1 = v
+    if n >= 4 and 2 * m < n:
+        return False
+    return not proof or (n1 >= 2 and 2 * m1 >= n1)
+
+
+_FIXED = set()
+
+
+def repair(cusip, key):
+    """A split the price vendor has not applied yet shows in the file as a one-day move to 1 / factor. When the
+    filings show the split (filing_split: 2+ holders' share counts changed by exactly the same factor, nobody
+    unchanged, the filings' price moved by the factor), the file shows the same unadjusted move over that quarter
+    and one day in it carries the move (within 15%), the closes before that day are divided by the factor, as the
+    vendor will do once it catches up."""
+    if (cusip, key) in _FIXED:
+        return
+    _FIXED.add((cusip, key))
+    d = filing_prices()[0].get(cusip) or {}
+    for a in sorted(d):
+        b = nextq(a)
+        if b not in d or d[a] <= 0:
+            continue
+        raw = d[b] / d[a]
+        f = filing_split(cusip, a, b, raw)
+        if not f or f == 1.0:
+            continue
+        ds, cs = series(key)
+        i, j = bisect_right(ds, a) - 1, bisect_right(ds, b) - 1
+        if i < 0 or j <= i or ds[i] < _shift(a, -STALE) or ds[j] < _shift(b, -STALE) or cs[i] <= 0 or cs[j] <= 0:
+            continue
+        if abs(cs[j] / cs[i] / raw - 1) > FIT_TOL:
+            continue                                        # the file already carries the split
+        k = min(range(i + 1, j + 1), key=lambda k: abs(cs[k] / cs[k - 1] * f - 1) if cs[k - 1] > 0 else 9)
+        if cs[k - 1] <= 0 or abs(cs[k] / cs[k - 1] * f - 1) > 0.15:
+            continue
+        _SER[key] = (ds, [c / f for c in cs[:k]] + cs[k:])
+        print("split not yet in the price file, applied from the filings:", key, ds[k], "factor", f)
 
 
 def units_fix(rows):
@@ -523,16 +792,22 @@ def ann(c, years):
     return (1 + c) ** (1 / years) - 1 if c > -1 else None
 
 
-def qret(key, a, b):
-    pa, _ = close_on(key, a)
-    pb, db = close_on(key, b)
-    if not pa or not pb:
-        return None
-    return pb / pa - 1
+def row_ret(cusip, key, a, b):
+    """(return, source) of one holding over the quarter a -> b: 'm' = the daily price file; 'f' = the filings' own
+    quarter-end prices, used when the file has no trustworthy price; (None, '') = unpriced."""
+    x = qret(key, a, b)
+    if x is not None:
+        return x, "m"
+    y, n = filing_ret(cusip, a, b)
+    if y is not None and n >= FIL_MIN:
+        return y, "f"
+    return None, ""
 
 
 def fund_returns(h, fg):
-    """{quarter end q: (mw, ew, covered share)} for quarters whose START weights (13F at q-1) exist."""
+    """{quarter end q: (mw, ew, share of the top-20 value priced, share priced from the filings)} for quarters whose
+    START weights (13F at q-1) exist. Unpriced rows are left out and the rest rescaled: the coverage rule in build()
+    keeps a fund out of the ranking when too much is left out."""
     ps = sorted(h)
     out = {}
     for a in ps:
@@ -543,19 +818,74 @@ def fund_returns(h, fg):
             continue
         rows = top20(h[a]["rows"])
         tot = sum(r[3] for r in rows)
-        num = den = 0.0
+        num = den = fil = 0.0
         ews = []
         for r in rows:
             k, _, _ = security(r[0], fg, r[1], a)
-            x = qret(k, a, b)
+            x, src = row_ret(r[0], k, a, b)
             if x is None:
                 continue
             num += r[3] * x
             den += r[3]
+            fil += r[3] * (src == "f")
             ews.append(x)
         if den > 0:
-            out[b] = (num / den, sum(ews) / len(ews), den / tot if tot else 0)
+            out[b] = (num / den, sum(ews) / len(ews), den / tot if tot else 0, fil / tot if tot else 0)
     return out
+
+
+def filed_dates(cik):
+    """{quarter end: date the ORIGINAL 13F for it was filed} (amendments come later and do not move the date)."""
+    p = F13 / cik / "_list.json"
+    return {x[0]: x[1] for x in json.loads(p.read_text())} if p.exists() else {}
+
+
+def after_filing(cik, h, fg, q5, bench_key):
+    """What a follower of the filings got over the same 20 quarters: each quarter's top 20 bought at the first close
+    after that 13F was filed (about 45 days after the quarter end) and held to the first close after the next one
+    was filed; the benchmark over the same dates. Rows with a daily price only (the filings' prices exist at quarter
+    ends alone). The newest period ends at the next filing date, or earlier at the last day every live price file
+    reaches (ticker files are refetched monthly, so some stop short of a recent filing date). Returns {"af", "bf":
+    annualised fund / benchmark, "qf": the same rows counted from the quarter ends as the page's main figure does,
+    "cov": lowest quarterly share of the top-20 value covered, "lag": median days from quarter end to filing, "from",
+    "to": first and last day} or None."""
+    filed = filed_dates(cik)
+    R, B, Q, cov, lag, d0, d1 = [], [], [], [], [], None, None
+    for b in q5:
+        a = prevq(b)
+        if a not in h or a not in filed:
+            return None
+        fa = min(filed[a], _shift(a, 60))
+        fb = min(filed.get(b) or _shift(b, 46), _shift(b, 60))
+        rows = top20(h[a]["rows"])
+        keys = [security(r[0], fg, r[1], a)[0] for r in rows]
+        live = [series(k)[0][-1] for k in keys + [bench_key]         # files still running: last day they reach
+                if k and series(k)[0] and series(k)[0][-1] > fa and not _last_day(k, len(series(k)[0]) - 1)]
+        if live and min(live) <= fb:
+            fb = _shift(min(live), -1)                               # a close after fb exists in every one of them
+        if fb <= fa:
+            return None
+        tot = sum(r[3] for r in rows)
+        nf = nq = den = 0.0
+        for r, k in zip(rows, keys):
+            y, x = aret(k, fa, fb), qret(k, a, b)
+            if y is None or x is None:
+                continue
+            nf += r[3] * y
+            nq += r[3] * x
+            den += r[3]
+        by = aret(bench_key, fa, fb)
+        if den <= 0 or by is None:
+            return None
+        R.append(nf / den)
+        Q.append(nq / den)
+        B.append(by)
+        cov.append(den / tot)
+        lag.append((date.fromisoformat(filed[a]) - date.fromisoformat(a)).days)
+        d0, d1 = d0 or fa, fb
+    yrs = (date.fromisoformat(d1) - date.fromisoformat(d0)).days / 365.25
+    return {"af": ann(chain(R), yrs), "bf": ann(chain(B), yrs), "qf": ann(chain(Q), len(q5) / 4), "cov": min(cov),
+            "lag": statistics.median(lag), "from": d0, "to": d1}
 
 
 def actual_px(key, ticker, latest):
@@ -706,13 +1036,46 @@ def portfolio(cik, h, fg, latest):
 LAST_Q = "9999-12-31"
 
 
+def waiting_share(q, fg):
+    """Share of the candidates' top-20 value (13F at the quarter before q) whose ticker price file has not been
+    fetched since the quarter end q. Ticker files are refetched over the days after a quarter end; until then the
+    new quarter has no end price for them."""
+    tot = wait = 0.0
+    for c in candidates():
+        h = holdings(c["cik"].zfill(10))
+        a = prevq(q)
+        if a not in h:
+            continue
+        rows = top20(h[a]["rows"])
+        v = sum(r[3] for r in rows) or 1.0
+        for r in rows:
+            k, _, _ = security(r[0], fg, r[1], a)
+            tot += r[3] / v
+            if k and k.startswith("T:") and series(k)[0] and known_to(k) <= q:
+                wait += r[3] / v
+    return wait / tot if tot else 0.0
+
+
+def last_quarter(fg, today=None):
+    """The newest quarter end the tables can use: the last one the price files reach, or the one before while the
+    ticker files (benchmark included) are still being refetched after it. Gives up waiting after READY_DAYS."""
+    last = max(series("SPY")[0][-1], series("XBI")[0][-1])
+    q = [x for x in qends("2020-12-31", last) if x <= last][-1]
+    today = today or date.today().isoformat()
+    if today <= _shift(q, READY_DAYS):
+        bk = CFG["key"]
+        if (bk.startswith("T:") and known_to(bk) <= q) or waiting_share(q, fg) > READY_SHARE:
+            print("quarter", q, "not used yet: ticker price files are still being refetched")
+            return prevq(q)
+    return q
+
+
 def build():
     global LAST_Q
     fg = json.loads(FIGI.read_text()) if FIGI.exists() else {}
     latest = json.loads(LATEST.read_text()) if LATEST.exists() else {"date": "", "close": {}}
-    xbi_last = closes("XBI")[0][-1]
     # last quarter-end with a full quarter of prices
-    LAST_Q = [q for q in qends("2020-12-31", xbi_last) if q <= xbi_last][-1]
+    LAST_Q = last_quarter(fg)
     qs = [q for q in qends("2021-03-31", LAST_Q)]
     q5, q3 = qs[-YEARS5:], qs[-YEARS3:]
     SB = CFG["bench"]                                     # sector benchmark (XBI biotech, XME resources)
@@ -757,6 +1120,8 @@ def build():
                 cs = chain([rq[q][0] for q in have])
                 e.update({"cs": cs, "as": ann(cs, len(have) / 4), "ns": len(have)})
             e["coverage"] = statistics.median(rq[q][2] for q in have) if have else None
+            e["cov_min"] = min(rq[q][2] for q in have) if have else None
+            e["after"] = after_filing(cik, h, fg, q5, CFG["key"]) if all(q in rq for q in q5) else None
             honor.append(e)
             continue
         if not h or sum(r[3] for r in h[max(h)]["rows"]) < MIN_VAL:
@@ -770,11 +1135,19 @@ def build():
         s["beat"] = sum(1 for i in range(BLOCKS) if s["blocks"][i] > bs[SB]["blocks"][i])
         s["consistent"] = s["a5"] > bs[SB]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
         s["coverage"] = statistics.median(rq[q][2] for q in q5)
-        s["quarters"] = [[q, rq[q][0], rq[q][1]] for q in q5]
+        worst = min(q5, key=lambda q: rq[q][2])            # coverage rule: every quarter needs MIN_COV of the top-20
+        s["cov_min"], s["cov_minq"] = rq[worst][2], worst  # value priced, or the fund is listed but not ranked
+        s["cov_fil"] = statistics.mean(rq[q][3] for q in q5)
+        s["ranked"] = s["cov_min"] >= MIN_COV
+        s["quarters"] = [[q, rq[q][0], rq[q][1], rq[q][2]] for q in q5]
+        s["after"] = after_filing(cik, h, fg, q5, CFG["key"])
         rows.append({"cik": cik, "name": c["name"], "manager": " · ".join(x for x in (c.get("manager", ""), c.get("style", "")) if x), "type": c.get("type", ""),
                      "scope": c.get("scope", ""), **s})
     rows.sort(key=lambda r: -r["a5"])
-    top = [r for r in rows if r["consistent"] and r["type"] != "venture"][:CFG.get("show", SHOW)]   # venture firms: listed, not ranked
+    top = [r for r in rows if r["ranked"] and r["consistent"] and r["type"] != "venture"][:CFG.get("show", SHOW)]   # venture firms: listed, not ranked
+    # would be shown but for the coverage rule: named on the page with the quarter that fails
+    unranked = [{"name": r["name"], "a5": r["a5"], "cov_min": r["cov_min"], "cov_minq": r["cov_minq"]}
+                for r in rows if not r["ranked"] and r["consistent"] and r["type"] != "venture"]
     st = state()
     st["final"] = [r["cik"] for r in top] + [e["cik"] for e in honor]
     save_state(st)
@@ -824,13 +1197,14 @@ def build():
     since = {("SPY" if k == "SPY" else SB): v for k, v in since.items()}
     out = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "last_q": LAST_Q, "q5": [q5[0], q5[-1]],
            "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_name": SB, "book": BOOK, "bench_since": since,
-           "funds": funds, "honorary": honor, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage")} for r in rows
-                                      if r not in top], "skipped": skipped, "intel": intel[:40], "conc": conc,
+           "funds": funds, "honorary": honor, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage", "cov_min", "ranked")} for r in rows
+                                      if r not in top], "skipped": skipped, "unranked": unranked, "intel": intel[:40], "conc": conc,
            "n_filed": n_filed,
-           "n_candidates": sum(1 for c in candidates() if c.get("type") != "honorary"), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP}}
+           "n_candidates": sum(1 for c in candidates() if c.get("type") != "honorary"), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP, "min_cov": MIN_COV}}
     OUT.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: None))
-    print("funds:", len(rows), "with a 5-year record;", sum(r["consistent"] for r in rows), "consistent; shown", len(funds),
-          "| skipped", len(skipped), "| accumulated by 2+ funds:", len(intel))
+    print("funds:", len(rows), "with a 5-year record;", sum(r["consistent"] for r in rows), "consistent;",
+          sum(r["ranked"] for r in rows), "pass the coverage rule; shown", len(funds), "| not ranked for coverage:",
+          len(unranked), "| skipped", len(skipped), "| accumulated by 2+ funds:", len(intel))
 
 
 if __name__ == "__main__":

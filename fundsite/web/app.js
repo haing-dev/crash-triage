@@ -11,6 +11,16 @@ const big = v => v == null ? "–" : v >= 1e9 ? `$${(v/1e9).toFixed(2)}B` : v >=
 const shs = v => v == null ? "–" : v >= 1e6 ? `${(v/1e6).toFixed(1)}M` : v >= 1e3 ? `${(v/1e3).toFixed(0)}K` : `${Math.round(v)}`;
 const qlab = d => d ? `Q${Math.ceil(+d.slice(5,7) / 3)} ${d.slice(0,4)}` : "";
 const sgn = v => v == null ? "" : v > 0 ? "up" : v < 0 ? "dn" : "";
+const pct = v => v == null ? "–" : Math.floor(v * 100 + 1e-9) + "%";            // coverage: rounded down, never flattered
+const pts = (v, d = 1) => p1(v, d).replace("%", " pts");
+// "Bought after filing": the same top 20 from the day each 13F became public, against the sector fund over the same dates
+function afterCell(f, X, XN, minCov){
+  const a = f.after;
+  if (!a || a.af == null || a.bf == null) return `<td class="r muted" title="Not available: a filing date or a daily price is missing for one of the 20 quarters">–</td>`;
+  const low = a.cov < minCov;
+  const tip = `Same top 20, bought at the first close after each 13F was filed (about ${Math.round(a.lag)} days after the quarter end) and held until the next filing: ${p1(a.af,1)} a year, ${XN} ${p1(a.bf,1)} over the same dates (${a.from} to ${a.to}). The same holdings counted from the quarter ends: ${a.qf == null ? "–" : pts(a.qf - X.a5)} ahead. Holdings with a daily price only: ${pct(a.cov)} of the top-20 value in the weakest quarter${low ? " (below " + pct(minCov) + ": read with care)" : ""}.`;
+  return `<td class="r${low ? " muted" : ""}" title="${esc(tip)}"><span class="${low ? "" : sgn(a.af - a.bf)}">${pts(a.af - a.bf)}</span>${low ? "*" : ""}</td>`;
+}
 function actCell(x){
   if (x.a === "new") return `<span class="act up">New</span> <span class="muted sm">${big(x.dv)}</span>`;
   if (x.a === "same" || x.chg == null) return `<span class="muted">No change</span>`;
@@ -45,6 +55,7 @@ function concRows(groups){
 const sortHead = (t, k, label) => { const S = FSORT[t]; return `<th class="r sortable" data-t="${t}" data-k="${k}" title="Click to sort">${label} ${S.k === k ? (S.d === 1 ? "▼" : "▲") : "⇅"}</th>`; };
 function viewFunds(){
   const F = FUNDS, b = F.bench, X = b[F.bench_name], S = b.SPY, XN = F.bench_name, H = F.honorary || [], nf = F.n_filed || { funds: F.funds.length, of: F.funds.length };
+  const MC = (F.rule || {}).min_cov || 0.8, UR = F.unranked || [];
   const filed = nf.funds < nf.of ? ` <span class="muted sm">${nf.funds} of ${nf.of} ranked funds have filed so far</span>` : "";
   $("#app").innerHTML = `
   <div class="toprow"><div><h1>${esc(TITLE[BOOK])}</h1></div></div>
@@ -55,16 +66,17 @@ function viewFunds(){
    <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">Allocation (change this quarter)</th>${sortHead("conc", "pl", "Their est. P&L")}<th>Also owned by</th><th class="r">Quarter-end price</th><th class="r">Latest</th>${sortHead("conc", "since", "Since quarter end")}</tr></thead>
    <tbody id="conc">${concRows(F.conc || [])}</tbody></table></div></section>
   <section class="card"><h4>Ranking</h4>
-   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year Return (allocation-weighted)</th><th class="r">Per Year</th><th class="r">Vs ${XN}</th><th class="r">Years Ahead of ${XN}</th><th class="r">3-Year, Per Year</th><th class="r">Equal-Weight 5y, Per Year</th><th class="r">Last Quarter</th><th class="r">Est. P&L on Current Holdings</th><th class="r">Holdings Priced</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
+   <div class="metric">Each 13F's top 20, held to the next quarter end. Shown: ahead of ${XN === "SPY" ? "SPY" : XN + " and SPY"} over 5 years, ahead of ${XN} in 3 of the 5 years, and ${pct(MC)} or more of the top-20 value priced in every quarter. A holding with no daily price takes the quarter-end price in the funds' own filings when two or more agree. <b>Bought after filing</b>: the same holdings from the day each 13F became public, about 45 days later (* = daily prices for under ${pct(MC)} of the top 20 in a quarter).${UR.length ? `<br><span class="muted">Not ranked, too much of the top 20 unpriced: ${UR.map(u => `${esc(short(u.name))} (${pct(u.cov_min)} priced in ${qlab(u.cov_minq)})`).join(", ")}.</span>` : ""}</div>
+   <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year Return (allocation-weighted)</th><th class="r">Per Year</th><th class="r">Vs ${XN}</th><th class="r" title="The same top 20 bought at the first close after each 13F was filed; lead over ${XN} over the same dates. * = daily prices cover under ${pct(MC)} of the top 20 in a quarter">Bought After Filing, Vs ${XN}</th><th class="r">Years Ahead of ${XN}</th><th class="r">3-Year, Per Year</th><th class="r">Equal-Weight 5y, Per Year</th><th class="r">Last Quarter</th><th class="r">Est. P&L on Current Holdings</th><th class="r">Holdings Priced</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
    <tbody>${F.funds.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">${rtag(f.rank)}</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
-     <td class="r num up">${p1(f.c5)}</td><td class="r">${p1(f.a5,1)}</td><td class="r">${p1(f.a5 - X.a5,1).replace("%"," pts")}</td>
+     <td class="r num ${sgn(f.c5)}">${p1(f.c5)}</td><td class="r">${p1(f.a5,1)}</td><td class="r">${pts(f.a5 - X.a5)}</td>${afterCell(f, X, XN, MC)}
      <td class="r" title="${esc(f.blocks.map((v,i) => `Year ${i+1}: ${p1(v)} (${XN} ${p1(X.blocks[i])})`).join("\n"))}">${f.beat} of 5</td>
      <td class="r">${p1(f.a3,1)}</td><td class="r">${p1(f.e5,1)}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r num ${sgn(f.pf.pl)}">${p1(f.pf.pl,1)}</td>
-     <td class="r" title="Median share of the top-20 positions with a price, over the 20 quarters">${f.coverage != null ? Math.round(f.coverage * 100) + "%" : "–"}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div></section>
+     <td class="r" title="Share of the top-20 value with a price: median of the 20 quarters${f.cov_min != null ? ", and the weakest quarter (" + qlab(f.cov_minq) + ")" : ""}.${f.cov_fil != null ? " Priced from the funds' own filings where no daily price exists: " + (f.cov_fil * 100).toFixed(0) + "% on average." : ""}">${pct(f.coverage)}${f.cov_min != null && f.cov_min < 0.995 ? `<div class="muted sm">low ${pct(f.cov_min)}</div>` : ""}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div></section>
   ${H.length ? `<section class="card"><h4>Honorary mentions</h4>
    <div class="tablewrap"><table class="crash fund"><thead><tr><th class="r">#</th><th>Fund</th><th class="r">5-Year, Per Year</th><th class="r">Vs ${XN}</th><th class="r">3-Year, Per Year</th><th class="r">Record in Window, Per Year</th><th class="r">Last Quarter</th><th class="r">Est. P&L on Current Holdings</th><th class="r">13F Value</th><th class="r">Holdings</th></tr></thead>
    <tbody>${H.map(f => `<tr class="go" data-cik="${f.cik}"><td class="r">${rtag("H")}</td><td><b>${esc(f.name)}</b>${f.manager ? `<div class="muted sm">${esc(f.manager)}</div>` : ""}</td>
-     <td class="r">${p1(f.a5,1)}</td><td class="r">${f.a5 == null ? "–" : p1(f.a5 - X.a5,1).replace("%"," pts")}</td><td class="r">${p1(f.a3,1)}</td>
+     <td class="r">${p1(f.a5,1)}</td><td class="r">${f.a5 == null ? "–" : pts(f.a5 - X.a5)}</td><td class="r">${p1(f.a3,1)}</td>
      <td class="r">${p1(f.as,1)}${f.since ? `<div class="muted sm">since ${esc(qlab(f.since))}</div>` : ""}</td><td class="r ${sgn(f.lastq)}">${p1(f.lastq,1)}</td><td class="r num ${sgn(f.pf.pl)}">${p1(f.pf.pl,1)}</td><td class="r">${big(f.pf.value)}</td><td class="r">${f.pf.n}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
   document.querySelectorAll("tr.go").forEach(r => r.onclick = () => { location.hash = `#/${BOOK}/${r.dataset.cik}`; });
   document.querySelectorAll("th[data-t]").forEach(th => th.onclick = () => {
@@ -91,7 +103,7 @@ function viewFund(cik){
   <div class="toprow"><div><div class="sm"><a href="#/${BOOK}">← ${esc(TITLE[BOOK])}</a></div><h1>${esc(f.name)}</h1>
    <div class="muted">${f.manager ? esc(f.manager) + " · " : ""}${f.rank === "H" ? "Honorary mention" : "Rank " + f.rank} · ${qlab(pf.period)} 13F filed ${esc(pf.filed)} · ${big(pf.value)} in ${pf.n} US positions</div></div></div>
   <div class="tiles">${f.a5 != null ? `<div class="hl"><b>${p1(f.c5)}</b><span>5-year return (${p1(f.a5,1)}/yr)</span></div><div><b>${p1(f.a5 - X.a5,1).replace("%","")}</b><span>points a year ahead of ${XN}</span></div>
-   <div><b>${f.beat} of 5</b><span>years ahead of ${XN}</span></div>` : `<div class="hl"><b>${p1(f.cs)}</b><span>since ${esc(qlab(f.since))} (${p1(f.as,1)}/yr)</span></div>`}<div><b>${p1(f.a3,1)}</b><span>3-year return per year</span></div></div>
+   <div><b>${f.beat} of 5</b><span>years ahead of ${XN}</span></div>${f.after && f.after.af != null && f.after.bf != null ? `<div title="Same top 20 bought at the first close after each 13F was filed: ${p1(f.after.af,1)} a year, ${XN} ${p1(f.after.bf,1)} over the same dates. Daily prices cover ${pct(f.after.cov)} of the top-20 value in the weakest quarter."><b>${p1(f.after.af - f.after.bf,1).replace("%","")}</b><span>points a year ahead of ${XN} if bought after each filing</span></div>` : ""}` : `<div class="hl"><b>${p1(f.cs)}</b><span>since ${esc(qlab(f.since))} (${p1(f.as,1)}/yr)</span></div>`}<div><b>${p1(f.a3,1)}</b><span>3-year return per year</span></div>${f.cov_min != null ? `<div title="Share of the top-20 value with a price in the weakest of the 20 quarters (${qlab(f.cov_minq)})"><b>${pct(f.cov_min)}</b><span>of the top 20 priced in the weakest quarter</span></div>` : ""}</div>
   <section class="card"><h4>Holdings, ${qlab(pf.period)}</h4><div class="metric">By share of the portfolio. Activity vs ${qlab(pf.prev)}. P&L = latest close vs estimated average cost (each quarter's purchases at that quarter's average price). * = already held at the fund's first 13F (${qlab(pf.first13f)}): cost from then. ! = the filing's price differs from the market.</div>
    <div class="tablewrap"><table class="crash fund"><thead><tr><th>Stock</th><th class="r">% of Portfolio</th><th>Latest Activity</th><th class="r">Shares</th><th class="r">Value at Quarter End</th><th class="r">Est. Cost & P&L</th><th class="r">Latest Price</th><th class="r">Since Quarter End</th></tr></thead>
    <tbody id="hold"></tbody></table></div><div class="more" id="hm"></div></section>
