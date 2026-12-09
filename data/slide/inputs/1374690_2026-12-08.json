@@ -1,0 +1,138 @@
+{
+ "id": "1374690_2026-12-08",
+ "kind": "slide",
+ "cik": "1374690",
+ "name": "Larimar Therapeutics, Inc.",
+ "date": "2026-12-08",
+ "asof": "2026-12-08",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-08",
+  "adj_close": 2.71
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 128658000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue",
+   "AvailableForSaleSecuritiesDebtSecuritiesCurrent"
+  ],
+  "accn": "0001193125-26-462242"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 75216000.0,
+  "capex": 106092.35294117646,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-10",
+  "shares": 104634619
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "These conditions raise substantial doubt about the Company\u2019s ability to continue as a going concern"
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 94670955,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-19"
+ },
+ "insiders": {
+  "form4s": 10,
+  "from": "2026-09-09",
+  "to": "2026-12-09",
+  "trades": [
+   {
+    "date": "2026-11-16",
+    "filed": "2026-11-18",
+    "code": "P",
+    "value": 9999,
+    "who": "Clayton Russell"
+   },
+   {
+    "date": "2026-11-16",
+    "filed": "2026-11-16",
+    "code": "P",
+    "value": 10058,
+    "who": "SHERMAN JEFFREY W"
+   },
+   {
+    "date": "2026-11-12",
+    "filed": "2026-11-12",
+    "code": "P",
+    "value": 187082,
+    "who": "Hamilton Thomas Edward"
+   },
+   {
+    "date": "2026-11-11",
+    "filed": "2026-11-12",
+    "code": "P",
+    "value": 49953,
+    "who": "BEN-MAIMON CAROLE"
+   },
+   {
+    "date": "2026-11-11",
+    "filed": "2026-11-12",
+    "code": "P",
+    "value": 21800,
+    "who": "THOMAS FRANK E"
+   },
+   {
+    "date": "2026-11-11",
+    "filed": "2026-11-12",
+    "code": "P",
+    "value": 9792,
+    "who": "Truitt Joseph"
+   },
+   {
+    "date": "2026-11-11",
+    "filed": "2026-11-12",
+    "code": "P",
+    "value": 49918,
+    "who": "Harlow John B. Jr."
+   },
+   {
+    "date": "2026-11-11",
+    "filed": "2026-11-12",
+    "code": "P",
+    "value": 49992,
+    "who": "Celano Michael"
+   },
+   {
+    "date": "2026-11-11",
+    "filed": "2026-11-12",
+    "code": "P",
+    "value": 13549,
+    "who": "Shankar Gopi"
+   }
+  ]
+ },
+ "drug": null,
+ "trials": {
+  "query": "larimar therapeutics",
+  "other_trials": 2,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT06447025",
+    "drugs": [
+     "CTI-1601"
+    ]
+   },
+   {
+    "nct": "NCT07778836",
+    "drugs": [
+     "Nomlabofusp"
+    ]
+   }
+  ]
+ }
+}

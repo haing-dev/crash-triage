@@ -1,0 +1,59 @@
+{
+ "id": "1860871_2026-12-07",
+ "kind": "crash",
+ "cik": "1860871",
+ "name": "Tevogen Inc.",
+ "date": "2026-12-07",
+ "asof": "2026-12-08",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-08",
+  "adj_close": 4.77
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 144713,
+  "parts": [
+   "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
+  ],
+  "accn": "0001493152-26-052607"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 4960567.0,
+  "capex": 0.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-16",
+  "shares": 68678743
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 1651000.0,
+  "tags": "NotesPayableCurrent"
+ },
+ "public_float": {
+  "usd": 63700000,
+  "as_of": "2025-06-30",
+  "filed": "2026-04-30"
+ },
+ "insiders": {
+  "form4s": 8,
+  "from": "2026-09-08",
+  "to": "2026-12-09",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "tevogen",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}

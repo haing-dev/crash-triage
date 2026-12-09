@@ -5,7 +5,7 @@
  "name": "Cartesian Therapeutics, Inc.",
  "date": "2026-11-09",
  "asof": "2026-11-09",
- "final": false,
+ "final": true,
  "version": 6,
  "price": {
   "date": "2026-11-09",
@@ -46,7 +46,7 @@
  "insiders": {
   "form4s": 3,
   "from": "2026-08-11",
-  "to": "2026-12-08",
+  "to": "2026-12-09",
   "trades": [
    {
     "date": "2026-12-01",
@@ -99,12 +99,6 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT06799247",
-    "drugs": [
-     "Decartes-08"
-    ]
-   },
-   {
     "nct": "NCT06038474",
     "drugs": [
      "Descartes-08"
@@ -114,6 +108,12 @@
     "nct": "NCT07391605",
     "drugs": [
      "Descartes-08"
+    ]
+   },
+   {
+    "nct": "NCT06799247",
+    "drugs": [
+     "Decartes-08"
     ]
    },
    {

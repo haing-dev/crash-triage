@@ -1,0 +1,59 @@
+{
+ "id": "1280776_2026-12-08",
+ "kind": "crash",
+ "cik": "1280776",
+ "name": "IMMUNIC, INC.",
+ "date": "2026-12-08",
+ "asof": "2026-12-08",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-08",
+  "adj_close": 1.08
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 131963000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001280776-26-000021"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 59387000.0,
+  "capex": 353000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-06",
+  "shares": 15880822
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 83100000,
+  "as_of": "2025-06-30",
+  "filed": "2026-04-22"
+ },
+ "insiders": {
+  "form4s": 2,
+  "from": "2026-09-09",
+  "to": "2026-12-09",
+  "trades": []
+ },
+ "drug": "vidofludimus calcium",
+ "trials": {
+  "query": "immunic",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}

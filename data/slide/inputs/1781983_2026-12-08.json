@@ -1,0 +1,56 @@
+{
+ "id": "1781983_2026-12-08",
+ "kind": "slide",
+ "cik": "1781983",
+ "name": "Aprea Therapeutics, Inc.",
+ "date": "2026-12-08",
+ "asof": "2026-12-08",
+ "final": false,
+ "version": 6,
+ "price": null,
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 37846363,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001104659-26-122405"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 7006216.0,
+  "capex": 10341.318529411765,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-04",
+  "shares": 14191136
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 8600000,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-16"
+ },
+ "insiders": {
+  "form4s": 0,
+  "from": "2026-09-09",
+  "to": "2026-12-09",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "aprea therapeutics",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}
