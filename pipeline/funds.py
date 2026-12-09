@@ -17,7 +17,8 @@ Prices (2026-12-09; reasons, checks and before / after in stock-screener docs/re
      stopped trading inside the quarter exits at its last close; no one-day move of 20x up / 50x down in between.
   2. The file must be the security (fits): its quarterly returns are compared with the filings' own prices; a file
      that matches fewer than half of 4+ quarters is dropped, and a file reached only by CUSIP prefix under another
-     company name must have matched. A split the vendor has not applied yet is repaired from the filings (repair).
+     company name must have matched. A split the vendor has not carried through the file is repaired from the
+     filings (repair).
   3. No usable file: the quarter-end price in the filings themselves (13F value / shares), when two or more filers
      agree within 3% at both quarter ends (filing_prices, filing_ret; splits read from holders' share counts).
   4. Otherwise the holding is unpriced and left out of that quarter. Coverage rule: a fund is ranked only if at least
@@ -646,34 +647,50 @@ _FIXED = set()
 
 
 def repair(cusip, key):
-    """A split the price vendor has not applied yet shows in the file as a one-day move to 1 / factor. When the
-    filings show the split (filing_split: 2+ holders' share counts changed by exactly the same factor, nobody
-    unchanged, the filings' price moved by the factor), the file shows the same unadjusted move over that quarter
-    and one day in it carries the move (within 15%), the closes before that day are divided by the factor, as the
-    vendor will do once it catches up."""
+    """A split the price vendor has not carried through the file shows as a one-day move to 1 / factor, with the
+    closes before it left on the old share basis. The filings give it away in three ways (each needs 2+ filers
+    agreeing on the price at both quarter ends, and one day in the quarter that carries the move):
+      1. the holders' share counts show the split (filing_split: 2+ exactly on the factor, nobody unchanged) and the
+         file moved over the quarter exactly as the filings' unadjusted price did (IES Holdings, 2:1, Aug 2026);
+      2. one holder exactly on the factor, every other holder's count up about as much (they added), nobody
+         unchanged, file and filings again move alike; the day must match within 5% (Willis Lease, 3:1, Jul 2026);
+      3. the filings show no split, yet the file ends the quarter a whole factor below the price the filers report
+         for that day (Mueller Industries, Jun 2026): the file changed share basis, the holders' shares did not.
+    The closes before that day are divided by the factor, as the vendor does once it catches up."""
     if (cusip, key) in _FIXED:
         return
     _FIXED.add((cusip, key))
-    d = filing_prices()[0].get(cusip) or {}
+    P, N, SH = filing_prices()
+    d = P.get(cusip) or {}
     for a in sorted(d):
         b = nextq(a)
-        if b not in d or d[a] <= 0:
-            continue
-        raw = d[b] / d[a]
-        f = filing_split(cusip, a, b, raw)
-        if not f or f == 1.0:
+        if b not in d or d[a] <= 0 or min(N[cusip][a], N[cusip][b]) < FIL_MIN:
             continue
         ds, cs = series(key)
         i, j = bisect_right(ds, a) - 1, bisect_right(ds, b) - 1
         if i < 0 or j <= i or ds[i] < _shift(a, -STALE) or ds[j] < _shift(b, -STALE) or cs[i] <= 0 or cs[j] <= 0:
             continue
-        if abs(cs[j] / cs[i] / raw - 1) > FIT_TOL:
-            continue                                        # the file already carries the split
+        raw, m = d[b] / d[a], cs[j] / cs[i]
+        alike = abs(m / raw - 1) <= FIT_TOL                 # the file moved as the filings' unadjusted price did
+        rat = [x[b] / x[a] for x in SH.get(cusip, {}).values() if a in x and b in x]
+        hit = lambda f: sum(abs(r / f - 1) < 0.001 for r in rat)
+        f, tol = filing_split(cusip, a, b, raw), 0.15
+        if f is None:                                       # 2: one exact holder, the others' counts up about as much
+            f = next((g for g in FACTORS if g > 1 and hit(g) == 1), 1.0)
+            if not alike or hit(1.0) or len(rat) < 2 or min(rat) < 0.8 * f:
+                continue
+            tol = 0.05
+        elif f == 1.0:                                      # 3: no split for the holders, a whole factor in the file
+            f, tol = next((g for g in FACTORS if g > 1 and abs(raw / m / g - 1) <= 0.03), 1.0), 0.05
+        elif not alike:                                     # 1, but the file already carries the split
+            continue
+        if f == 1.0:
+            continue
         k = min(range(i + 1, j + 1), key=lambda k: abs(cs[k] / cs[k - 1] * f - 1) if cs[k - 1] > 0 else 9)
-        if cs[k - 1] <= 0 or abs(cs[k] / cs[k - 1] * f - 1) > 0.15:
+        if cs[k - 1] <= 0 or abs(cs[k] / cs[k - 1] * f - 1) > tol:
             continue
         _SER[key] = (ds, [c / f for c in cs[:k]] + cs[k:])
-        print("split not yet in the price file, applied from the filings:", key, ds[k], "factor", f)
+        print("split not carried through the price file, applied from the filings:", key, ds[k], "factor", f)
 
 
 def units_fix(rows):

@@ -250,6 +250,32 @@ def test_fits_and_repair():
     reset({"T:SPL": (ds, list(cs))}, {"SPL": "2026-12-07"}, fil(pxs, shs))
     F.repair("C", "T:SPL")
     assert F._SER["T:SPL"][1] == cs
+    # Willis Lease 2026: one holder exactly on 3, the others added on top (3.15x, 3.65x): repaired, tight day match
+    raw3 = cs[:k] + [c / 3 for c in cs[k:]]
+    px3 = {"C": {q: {"f1": px_on(ds, raw3, q), "f2": px_on(ds, raw3, q)} for q in qs}}
+    sh3 = {"C": {f: {q: (100.0 if q <= sq else 100.0 * r) for q in qs} for f, r in (("f1", 3.0), ("f2", 3.148), ("f3", 3.651))}}
+    reset({"T:SPL": (ds, list(raw3))}, {"SPL": "2026-12-07"}, fil(px3, sh3))
+    assert F.filing_ret("C", sq, "2022-09-30") == (None, 0)          # the filings alone cannot tell: no return from them
+    F.repair("C", "T:SPL")
+    assert near(F.qret("T:SPL", sq, "2022-09-30"), want, 1e-9)
+    # ... but not when another holder's count did not rise with it (one fund trebling its stake after a real fall)
+    sh3b = {"C": {f: {q: (100.0 if q <= sq else 100.0 * r) for q in qs} for f, r in (("f1", 3.0), ("f2", 1.3), ("f3", 0.8))}}
+    reset({"T:SPL": (ds, list(raw3))}, {"SPL": "2026-12-07"}, fil(px3, sh3b))
+    F.repair("C", "T:SPL")
+    assert F._SER["T:SPL"][1] == raw3
+    # Mueller Industries 2026: the file drops to half in a day, the filers' quarter-end price and share counts do not
+    pxm = {"C": {q: {"f1": px_on(ds, cs, q), "f2": px_on(ds, cs, q) * 1.004} for q in qs}}
+    shm = {"C": {"f1": {q: 100.0 for q in qs}, "f2": {q: 97.0 for q in qs}}}
+    reset({"T:SPL": (ds, list(raw))}, {"SPL": "2026-12-07"}, fil(pxm, shm))
+    assert F.qret("T:SPL", sq, "2022-09-30") < -0.4
+    F.repair("C", "T:SPL")
+    assert near(F.qret("T:SPL", sq, "2022-09-30"), want, 1e-9)
+    # a real one-day halving shows in the filers' prices too: nothing to repair
+    crash = cs[:k] + [c / 2 for c in cs[k:]]
+    pxc = {"C": {q: {"f1": px_on(ds, crash, q), "f2": px_on(ds, crash, q)} for q in qs}}
+    reset({"T:SPL": (ds, list(crash))}, {"SPL": "2026-12-07"}, fil(pxc, shm))
+    F.repair("C", "T:SPL")
+    assert F._SER["T:SPL"][1] == crash and F.qret("T:SPL", sq, "2022-09-30") < -0.4
 
 
 # ------------------------------------------------------------------------------------------------ whole build
