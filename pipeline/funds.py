@@ -73,6 +73,7 @@ TOP, YEARS5, YEARS3, BLOCKS, MIN_BLOCKS, RUNUP, SHOW = 20, 20, 12, 5, 3, 0.20, 2
 MIN_VAL = CFG["min_val"]
 CONC_TOP, CONC_MIN = 5, 0.025            # concentrated positions: each fund's 5 largest, above 2.5% of its portfolio
 TD_DAY = 450                             # Twelve Data calls a day for the fund site, all books and runs (screener uses ~240 of 800)
+TD_FAILS = 3                             # failed Twelve Data calls in a row (out of credits, outage) end a run's price step
 TD = os.environ.get("TWELVEDATA_API_KEY", "")
 MK = os.environ.get("MASSIVE_API_KEY", "")
 FIGI_KEY = os.environ.get("OPENFIGI_API_KEY", "")
@@ -750,33 +751,49 @@ def prices(td_budget):
     td_budget = min(td_budget, TD_DAY - day[today])       # several runs a day and two books share one budget
     lastq = [q for q in qends("2020-12-31", today) if q < today][-1]
     due = max((date.fromisoformat(lastq) + timedelta(days=3)).isoformat(), (date.today() - timedelta(days=30)).isoformat())
-    used = 0
+    used = fails = 0
     for t in needed_tickers():
-        if used >= td_budget or not TD:
+        if used >= td_budget or not TD or fails >= TD_FAILS:
             break
         got = pst.get(t, "")
         if got.startswith("none:") and got[5:] >= (date.today() - timedelta(days=30)).isoformat():
             continue
         if got and not got.startswith("none:") and got >= min(due, today):   # fetched after the last quarter end
             continue                                                         # (and within 30 days): latest via Massive
+        # A call that fails says nothing about the ticker: it stays due, its file and state stay as they are, and
+        # a few failures in a row end the step (the day's credits are gone, another job shares the minute's
+        # credits, or the vendor is down). Without this the loop retried every due ticker for hours.
         try:
             j = get(f"https://api.twelvedata.com/time_series?symbol={t}&interval=1day&start_date=2020-10-01"
-                    f"&outputsize=5000&adjust=splits&apikey={TD}")
-            used += 1
-            day[today] += 1
-            TDB.write_text(json.dumps(day))
-            if not j or j.get("status") != "ok":
+                    f"&outputsize=5000&adjust=splits&apikey={TD}", tries=2) or {}
+        except Exception as e:  # noqa: BLE001
+            fails += 1
+            print(t, str(e)[:100])
+            continue
+        used += 1
+        day[today] += 1
+        TDB.write_text(json.dumps(day))
+        code = j.get("code")
+        if code in (401, 429) or (isinstance(code, int) and code >= 500) or "API credits" in str(j.get("message", "")):
+            fails += 1
+            print(t, "Twelve Data refused the call:", code)
+            continue
+        try:
+            if j.get("status") != "ok":                   # the vendor does not have this ticker: ask again in 30 days
                 pst[t] = "none:" + today
-                continue
-            rows = sorted((v["datetime"][:10], v["close"]) for v in j["values"])
-            with (PX / f"{t}.csv").open("w", newline="") as f:
-                w = csv.writer(f)
-                w.writerow(["date", "close"])
-                w.writerows(rows)
-            pst[t] = today
+            else:
+                rows = sorted((v["datetime"][:10], v["close"]) for v in j["values"])
+                with (PX / f"{t}.csv").open("w", newline="") as f:
+                    w = csv.writer(f)
+                    w.writerow(["date", "close"])
+                    w.writerows(rows)
+                pst[t] = today
+            fails = 0
         except Exception as e:  # noqa: BLE001
             print(t, str(e)[:100])
         pp.write_text(json.dumps(pst, indent=0, sort_keys=True))
+    if fails >= TD_FAILS:
+        print("Twelve Data: step ended after", fails, "failed calls in a row")
     print("Twelve Data calls:", used)
     # latest close of every listed US stock (one call): used for P&L
     if MK:

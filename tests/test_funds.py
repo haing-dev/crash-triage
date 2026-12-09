@@ -1,6 +1,6 @@
 """Tests for the fund tracker's price guards, prices from the filings, coverage rule and after-filing return
 (pipeline/funds.py). Synthetic data only: no network, no repo data. Run: python tests/test_funds.py"""
-import csv, json, os, sys, tempfile
+import contextlib, csv, io, json, os, sys, tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -408,6 +408,65 @@ def test_newest_quarter_waits_for_refetched_prices():
     finally:
         F.candidates, F.CFG = old
         reset()
+
+
+# ------------------------------------------------------------------------------------------------ price download
+def test_price_step_ends_when_calls_fail():
+    """A refused or failed vendor call is no verdict on the ticker (no 'none' mark, the stored file stays) and a
+    few in a row end the step: on 2026-12-09 a run retried every due ticker for hours once the credits were gone."""
+    ok = {"status": "ok", "values": [{"datetime": "2026-12-04", "close": "10"}, {"datetime": "2026-12-07", "close": "11"}]}
+    limit = {"code": 429, "message": "You have run out of API credits for the day.", "status": "error"}
+    gone = {"code": 404, "message": "**symbol** not found", "status": "error"}
+    today = date.today().isoformat()
+    old = (F.get, F.needed_tickers, F.TD, F.MK, F.PX, F.D0, F.TDB, F.state)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+
+        def run(answers, budget=50, pst=None):
+            calls = []
+
+            def fake(url, **kw):
+                t = url.split("symbol=")[1].split("&")[0]
+                calls.append(t)
+                if isinstance(answers[t], Exception):
+                    raise answers[t]
+                return answers[t]
+            F.get, F.needed_tickers, F.TD, F.MK = fake, (lambda: list(answers)), "k", ""
+            F.PX, F.D0, F.TDB, F.state = root / "px", root, root / "td.json", (lambda: {})
+            (root / "td.json").unlink(missing_ok=True)
+            (root / "prices_state.json").write_text(json.dumps(pst or {}))
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.prices(budget)
+            used = json.loads((root / "td.json").read_text())[today] if (root / "td.json").exists() else 0
+            return calls, json.loads((root / "prices_state.json").read_text()), used
+        try:
+            names = [f"T{i}" for i in range(10)]
+            # the vendor fails at the connection level (rate limit, outage): three tickers tried, nothing recorded
+            calls, pst, used = run({t: OSError("HTTP Error 429: Too Many Requests") for t in names})
+            assert calls == names[:3] and pst == {} and used == 0, (calls, pst, used)
+            # out of credits, answered as data: the same, and a ticker that has a file keeps it and stays due
+            (root / "px").mkdir(exist_ok=True)
+            (root / "px" / "T0.csv").write_text("date,close\n2021-01-04,5\n")
+            calls, pst, used = run({t: limit for t in names}, pst={"T0": "2021-01-05"})
+            assert calls == names[:3] and pst == {"T0": "2021-01-05"}, (calls, pst)
+            assert (root / "px" / "T0.csv").read_text() == "date,close\n2021-01-04,5\n"
+            for bad in ({"code": 500, "status": "error"}, {"code": 401, "status": "error"}, {"code": 429, "status": "error"},
+                        {"message": "You have run out of API credits for the current minute.", "status": "error"}):
+                calls, pst, used = run({t: bad for t in names})
+                assert calls == names[:3] and pst == {}, (bad, calls, pst)
+            # mixed: a good answer or "not found" resets the count; only "not found" is recorded as none
+            ans = dict(zip(names, [ok, limit, gone, limit, ok, limit, limit, limit, ok, ok]))
+            calls, pst, used = run(ans)
+            assert calls == names[:8] and used == 8, (calls, used)
+            assert pst == {"T0": today, "T2": "none:" + today, "T4": today}, pst
+            assert (root / "px" / "T4.csv").read_text().splitlines() == ["date,close", "2026-12-04,10", "2026-12-07,11"]
+            # the budget still ends the step, and a fresh or recently missing ticker is not asked again
+            calls, pst, used = run({t: ok for t in names}, budget=2)
+            assert calls == names[:2] and used == 2
+            calls, pst, used = run({t: ok for t in names}, pst={"T0": today, "T1": "none:" + today})
+            assert calls == names[2:] and used == 8
+        finally:
+            F.get, F.needed_tickers, F.TD, F.MK, F.PX, F.D0, F.TDB, F.state = old
 
 
 if __name__ == "__main__":
