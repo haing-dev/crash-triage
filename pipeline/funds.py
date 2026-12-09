@@ -72,8 +72,9 @@ WINDOW_FROM = "2020-12-31"                # first weights of the 5-year window (
 TOP, YEARS5, YEARS3, BLOCKS, MIN_BLOCKS, RUNUP, SHOW = 20, 20, 12, 5, 3, 0.20, 20
 MIN_VAL = CFG["min_val"]
 CONC_TOP, CONC_MIN = 5, 0.025            # concentrated positions: each fund's 5 largest, above 2.5% of its portfolio
-TD_DAY = 450                             # Twelve Data calls a day for the fund site, all books and runs (screener uses ~240 of 800)
-TD_FAILS = 3                             # failed Twelve Data calls in a row (out of credits, outage) end a run's price step
+TD_DAY = 400                             # Twelve Data calls a day for the fund site, all books and runs: the plan allows
+                                         # 800 a day and the screener's price job takes up to 380 (prices.yml)
+TD_FAILS = 3                             # failed Twelve Data calls in a row (outage, bad answer) end a run's price step
 TD = os.environ.get("TWELVEDATA_API_KEY", "")
 MK = os.environ.get("MASSIVE_API_KEY", "")
 FIGI_KEY = os.environ.get("OPENFIGI_API_KEY", "")
@@ -760,24 +761,31 @@ def prices(td_budget):
             continue
         if got and not got.startswith("none:") and got >= min(due, today):   # fetched after the last quarter end
             continue                                                         # (and within 30 days): latest via Massive
-        # A call that fails says nothing about the ticker: it stays due, its file and state stay as they are, and
-        # a few failures in a row end the step (the day's credits are gone, another job shares the minute's
-        # credits, or the vendor is down). Without this the loop retried every due ticker for hours.
+        # A call that fails says nothing about the ticker: it stays due and its file and state stay as they are.
+        # Refused for lack of credits (the day's are used up, or the screener's price job is drawing on the same
+        # minute's credits): the step ends at once and the rest waits for the next run, so this job backs off
+        # instead of slowing the screener's. Any other failure: TD_FAILS in a row end the step. Before 2026-12-09
+        # every due ticker was retried five times without counting, which kept one run busy for over two hours.
         try:
             j = get(f"https://api.twelvedata.com/time_series?symbol={t}&interval=1day&start_date=2020-10-01"
-                    f"&outputsize=5000&adjust=splits&apikey={TD}", tries=2) or {}
+                    f"&outputsize=5000&adjust=splits&apikey={TD}", tries=1) or {}
+            code = j.get("code")
+            refused = code == 429 or "API credits" in str(j.get("message", ""))
+            failed = code == 401 or (isinstance(code, int) and code >= 500)
+            if failed:
+                print(t, "Twelve Data error", code)
         except Exception as e:  # noqa: BLE001
-            fails += 1
+            j, refused, failed = {}, getattr(e, "code", None) == 429, True
             print(t, str(e)[:100])
+        if refused:
+            print("Twelve Data: no credits left for now, the remaining tickers wait for the next run")
+            break
+        if failed:
+            fails += 1
             continue
         used += 1
         day[today] += 1
         TDB.write_text(json.dumps(day))
-        code = j.get("code")
-        if code in (401, 429) or (isinstance(code, int) and code >= 500) or "API credits" in str(j.get("message", "")):
-            fails += 1
-            print(t, "Twelve Data refused the call:", code)
-            continue
         try:
             if j.get("status") != "ok":                   # the vendor does not have this ticker: ask again in 30 days
                 pst[t] = "none:" + today

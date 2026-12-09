@@ -412,11 +412,15 @@ def test_newest_quarter_waits_for_refetched_prices():
 
 # ------------------------------------------------------------------------------------------------ price download
 def test_price_step_ends_when_calls_fail():
-    """A refused or failed vendor call is no verdict on the ticker (no 'none' mark, the stored file stays) and a
-    few in a row end the step: on 2026-12-09 a run retried every due ticker for hours once the credits were gone."""
+    """A refused or failed vendor call is no verdict on the ticker (no 'none' mark, the stored file stays). Out of
+    credits ends the step at once; other failures end it after three in a row. On 2026-12-09 a run retried every
+    due ticker for over two hours once the day's credits were gone."""
+    import urllib.error
     ok = {"status": "ok", "values": [{"datetime": "2026-12-04", "close": "10"}, {"datetime": "2026-12-07", "close": "11"}]}
     limit = {"code": 429, "message": "You have run out of API credits for the day.", "status": "error"}
     gone = {"code": 404, "message": "**symbol** not found", "status": "error"}
+    down = {"code": 500, "status": "error"}
+    http429 = urllib.error.HTTPError("u", 429, "Too Many Requests", None, None)
     today = date.today().isoformat()
     old = (F.get, F.needed_tickers, F.TD, F.MK, F.PX, F.D0, F.TDB, F.state)
     with tempfile.TemporaryDirectory() as tmp:
@@ -425,7 +429,8 @@ def test_price_step_ends_when_calls_fail():
         def run(answers, budget=50, pst=None):
             calls = []
 
-            def fake(url, **kw):
+            def fake(url, tries=5, **kw):
+                assert tries == 1, tries                              # no silent retries inside the download helper
                 t = url.split("symbol=")[1].split("&")[0]
                 calls.append(t)
                 if isinstance(answers[t], Exception):
@@ -441,25 +446,27 @@ def test_price_step_ends_when_calls_fail():
             return calls, json.loads((root / "prices_state.json").read_text()), used
         try:
             names = [f"T{i}" for i in range(10)]
-            # the vendor fails at the connection level (rate limit, outage): three tickers tried, nothing recorded
-            calls, pst, used = run({t: OSError("HTTP Error 429: Too Many Requests") for t in names})
-            assert calls == names[:3] and pst == {} and used == 0, (calls, pst, used)
-            # out of credits, answered as data: the same, and a ticker that has a file keeps it and stays due
             (root / "px").mkdir(exist_ok=True)
             (root / "px" / "T0.csv").write_text("date,close\n2021-01-04,5\n")
-            calls, pst, used = run({t: limit for t in names}, pst={"T0": "2021-01-05"})
-            assert calls == names[:3] and pst == {"T0": "2021-01-05"}, (calls, pst)
-            assert (root / "px" / "T0.csv").read_text() == "date,close\n2021-01-04,5\n"
-            for bad in ({"code": 500, "status": "error"}, {"code": 401, "status": "error"}, {"code": 429, "status": "error"},
-                        {"message": "You have run out of API credits for the current minute.", "status": "error"}):
+            # out of credits, as an HTTP refusal or as an answer: one call, nothing recorded, nothing counted;
+            # a ticker that has a file keeps it and stays due
+            for refusal in (http429, limit, {"code": 429, "status": "error"},
+                            {"message": "You have run out of API credits for the current minute.", "status": "error"}):
+                calls, pst, used = run({t: refusal for t in names}, pst={"T0": "2021-01-05"})
+                assert calls == names[:1] and pst == {"T0": "2021-01-05"} and used == 0, (refusal, calls, pst, used)
+                assert (root / "px" / "T0.csv").read_text() == "date,close\n2021-01-04,5\n"
+            # outage or a broken answer: three tickers tried, nothing recorded
+            for bad in (OSError("timed out"), urllib.error.HTTPError("u", 503, "Service Unavailable", None, None),
+                        down, {"code": 401, "status": "error"}, ["not", "a", "dict"]):
                 calls, pst, used = run({t: bad for t in names})
-                assert calls == names[:3] and pst == {}, (bad, calls, pst)
-            # mixed: a good answer or "not found" resets the count; only "not found" is recorded as none
-            ans = dict(zip(names, [ok, limit, gone, limit, ok, limit, limit, limit, ok, ok]))
+                assert calls == names[:3] and pst == {} and used == 0, (bad, calls, pst, used)
+            # mixed: an answer (prices or "not found") resets the count; only "not found" is recorded as none;
+            # the first refusal for lack of credits ends the step
+            ans = dict(zip(names, [ok, gone, down, ok, down, down, ok, limit, ok, ok]))
             calls, pst, used = run(ans)
-            assert calls == names[:8] and used == 8, (calls, used)
-            assert pst == {"T0": today, "T2": "none:" + today, "T4": today}, pst
-            assert (root / "px" / "T4.csv").read_text().splitlines() == ["date,close", "2026-12-04,10", "2026-12-07,11"]
+            assert calls == names[:8] and used == 4, (calls, used)
+            assert pst == {"T0": today, "T1": "none:" + today, "T3": today, "T6": today}, pst
+            assert (root / "px" / "T3.csv").read_text().splitlines() == ["date,close", "2026-12-04,10", "2026-12-07,11"]
             # the budget still ends the step, and a fresh or recently missing ticker is not asked again
             calls, pst, used = run({t: ok for t in names}, budget=2)
             assert calls == names[:2] and used == 2
