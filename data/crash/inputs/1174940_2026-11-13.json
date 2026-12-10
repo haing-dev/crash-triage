@@ -1,0 +1,60 @@
+{
+ "id": "1174940_2026-11-13",
+ "kind": "crash",
+ "cik": "1174940",
+ "name": "ORAGENICS INC",
+ "date": "2026-11-13",
+ "asof": "2026-11-19",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-11-19",
+  "adj_close": 1.11111
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 2227383,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001493152-26-051477"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 4220150.0,
+  "capex": 0.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-11",
+  "shares": 4511957
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "Going Concern Considering our recurring losses, accumulated deficit, and negative cash flows, the report of our independent registered public accounting firm on our consolidated financial statements for the year ended December 31, 2025, included an explanatory paragraph raising substantial doubt abo"
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 396589.0,
+  "tags": "NotesPayableCurrent"
+ },
+ "public_float": {
+  "usd": 3126135,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-16"
+ },
+ "insiders": {
+  "form4s": 0,
+  "from": "2026-08-15",
+  "to": "2026-12-10",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "oragenics",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}

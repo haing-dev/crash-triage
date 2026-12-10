@@ -1,0 +1,65 @@
+{
+ "id": "894158_2025-10-16",
+ "kind": "crash",
+ "cik": "894158",
+ "name": "Theriva Biologics, Inc.",
+ "date": "2025-10-16",
+ "asof": "2025-10-17",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2025-10-17",
+  "adj_close": 12.6
+ },
+ "balance": {
+  "end": "2025-06-30",
+  "cash": 12120000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001410578-25-001654"
+ },
+ "burn6": {
+  "end": "2025-06-30",
+  "start": "2025-01-01",
+  "cash_used_ops": 9468000.0,
+  "capex": 16000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2025-08-07",
+  "shares": 9597952
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "These factors raise substantial doubt about the Company\u2019s ability to continue as a going concern"
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 1695000.0,
+  "tags": "LoansPayableCurrent+LongTermLoansPayable"
+ },
+ "public_float": {
+  "usd": 5300000,
+  "as_of": "2024-06-30",
+  "filed": "2025-03-06"
+ },
+ "insiders": {
+  "form4s": 0,
+  "from": "2025-07-18",
+  "to": "2025-11-15",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "theriva biologics",
+  "other_trials": 1,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT04692181",
+    "drugs": []
+   }
+  ]
+ }
+}
