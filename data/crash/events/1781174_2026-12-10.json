@@ -1,0 +1,44 @@
+{
+ "cik": "1781174",
+ "name": "Acrivon Therapeutics, Inc.",
+ "ticker": "ACRV",
+ "date": "2026-12-10",
+ "status": "read",
+ "source": {
+  "filing_date": "2026-12-09",
+  "accession": "0001193125-26-492133",
+  "doc": "acrv-ex99_1.htm",
+  "url": "https://www.sec.gov/Archives/edgar/data/1781174/000119312526492133/acrv-ex99_1.htm"
+ },
+ "facts": {
+  "related": true,
+  "trigger": "efficacy miss",
+  "summary": "Interim analysis missed efficacy threshold; trial discontinued \u00b7 Phase 2b \u00b7 ACR-368 in serous endometrial cancer (all-comer) \u00b7 not yet approved",
+  "phase": "Phase 2",
+  "drug": "ACR-368",
+  "indication": "serous endometrial cancer",
+  "market_stage": "not yet approved",
+  "primary_endpoint_met": false,
+  "subgroup_or_secondary_positive": true,
+  "safety": {
+   "treated_patients": null,
+   "serious_drug_related_patients": null,
+   "deaths": null,
+   "clinical_hold_or_trial_paused": null,
+   "described_as_well_tolerated": null
+  },
+  "program_discontinued": true,
+  "evidence": {
+   "summary": "the prespecified interim analysis of the two all-comer (not biomarker-selected) serous endometrial cancer (SEC) arms of its registrational-intent Phase 2b study of ACR-368 did not achieve the prespecified efficacy threshold.",
+   "primary_endpoint_met": "the prespecified interim analysis of the two all-comer (not biomarker-selected) serous endometrial cancer (SEC) arms of its registrational-intent Phase 2b study of ACR-368 did not achieve the prespecified efficacy threshold.",
+   "safety": null,
+   "program_discontinued": "Based on these results, the company will discontinue the ACR-368 trial and focus its resources towards its wholly owned, internal pipeline."
+  },
+  "evidence_verified": {
+   "summary": true,
+   "primary_endpoint_met": true,
+   "safety": false,
+   "program_discontinued": true
+  }
+ }
+}
