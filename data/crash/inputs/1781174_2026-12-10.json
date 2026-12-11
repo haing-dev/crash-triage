@@ -1,0 +1,174 @@
+{
+ "id": "1781174_2026-12-10",
+ "kind": "crash",
+ "cik": "1781174",
+ "name": "Acrivon Therapeutics, Inc.",
+ "date": "2026-12-10",
+ "asof": "2026-12-10",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-10",
+  "adj_close": 0.3901
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 77751000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue",
+   "ShortTermInvestments"
+  ],
+  "accn": "0001193125-26-463419"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 27243000.0,
+  "capex": 87000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-10",
+  "shares": 42911680
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "Based on the Company\u2019s current operating plan and existing cash, cash 8 equivalents, and investments, the Company has determined that there is substantial doubt regarding its ability to continue as a going concern"
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 20400000,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-19"
+ },
+ "insiders": {
+  "form4s": 14,
+  "from": "2026-09-11",
+  "to": "2026-12-11",
+  "trades": [
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "S",
+    "value": 1169,
+    "who": "Peterson Katharine"
+   },
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "S",
+    "value": 3169,
+    "who": "Mirza Mansoor Raza"
+   },
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "S",
+    "value": 4066,
+    "who": "Miller Mary"
+   },
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "S",
+    "value": 4139,
+    "who": "Levy Adam D."
+   },
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "S",
+    "value": 3461,
+    "who": "Gamelin Erick"
+   },
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "S",
+    "value": 5950,
+    "who": "Devroe Eric"
+   },
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "S",
+    "value": 16661,
+    "who": "Blume-Jensen Peter"
+   },
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "S",
+    "value": 5927,
+    "who": "Blume-Jensen Peter"
+   },
+   {
+    "date": "2026-11-17",
+    "filed": "2026-11-19",
+    "code": "S",
+    "value": 155,
+    "who": "Peterson Katharine"
+   },
+   {
+    "date": "2026-11-17",
+    "filed": "2026-11-19",
+    "code": "S",
+    "value": 280,
+    "who": "Miller Mary"
+   },
+   {
+    "date": "2026-11-17",
+    "filed": "2026-11-19",
+    "code": "S",
+    "value": 603,
+    "who": "Gamelin Erick"
+   },
+   {
+    "date": "2026-11-17",
+    "filed": "2026-11-19",
+    "code": "S",
+    "value": 911,
+    "who": "Devroe Eric"
+   },
+   {
+    "date": "2026-11-17",
+    "filed": "2026-11-19",
+    "code": "S",
+    "value": 1850,
+    "who": "Blume-Jensen Peter"
+   },
+   {
+    "date": "2026-11-17",
+    "filed": "2026-11-19",
+    "code": "S",
+    "value": 731,
+    "who": "Blume-Jensen Peter"
+   },
+   {
+    "date": "2026-10-22",
+    "filed": "2026-10-26",
+    "code": "S",
+    "value": 944,
+    "who": "Miller Mary"
+   },
+   {
+    "date": "2026-10-05",
+    "filed": "2026-10-07",
+    "code": "S",
+    "value": 585,
+    "who": "Miller Mary"
+   }
+  ]
+ },
+ "drug": "ACR-368",
+ "trials": {
+  "query": "acrivon therapeutics",
+  "other_trials": 0,
+  "crashed_drug_trials": 2,
+  "examples": []
+ }
+}
