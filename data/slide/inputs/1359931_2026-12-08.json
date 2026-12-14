@@ -48,7 +48,7 @@
  "insiders": {
   "form4s": 1,
   "from": "2026-09-09",
-  "to": "2026-12-13",
+  "to": "2026-12-14",
   "trades": []
  },
  "drug": null,
@@ -58,13 +58,14 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT05951179",
+    "nct": "NCT07480356",
     "drugs": [
-     "TARA-002"
+     "TARA-002",
+     "Investigator's Choice of Intravesical Chemotherapy"
     ]
    },
    {
-    "nct": "NCT05871970",
+    "nct": "NCT05951179",
     "drugs": [
      "TARA-002"
     ]
@@ -76,10 +77,9 @@
     ]
    },
    {
-    "nct": "NCT07480356",
+    "nct": "NCT05871970",
     "drugs": [
-     "TARA-002",
-     "Investigator's Choice of Intravesical Chemotherapy"
+     "TARA-002"
     ]
    }
   ]
