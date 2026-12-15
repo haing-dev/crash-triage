@@ -47,7 +47,7 @@
  "insiders": {
   "form4s": 6,
   "from": "2026-08-18",
-  "to": "2026-12-14",
+  "to": "2026-12-15",
   "trades": []
  },
  "drug": null,
@@ -57,11 +57,10 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT07877194",
+    "nct": "NCT05899608",
     "drugs": [
-     "Ivonescimab (dose level 1) combined with Cadonilimab",
-     "Ivonescimab (dose level 2) combined with Cadonilimab",
-     "Ivonescimab combined with Ipilimumab"
+     "Ivonescimab Injection",
+     "Pembrolizumab Injection"
     ]
    },
    {
@@ -73,10 +72,18 @@
     ]
    },
    {
-    "nct": "NCT05899608",
+    "nct": "NCT07228832",
     "drugs": [
-     "Ivonescimab Injection",
-     "Pembrolizumab Injection"
+     "Drug: Ivonescimab Injection",
+     "Drug: Bevacizumab Injection"
+    ]
+   },
+   {
+    "nct": "NCT07877194",
+    "drugs": [
+     "Ivonescimab (dose level 1) combined with Cadonilimab",
+     "Ivonescimab (dose level 2) combined with Cadonilimab",
+     "Ivonescimab combined with Ipilimumab"
     ]
    },
    {
@@ -84,13 +91,6 @@
     "drugs": [
      "Ivonescimab Injection",
      "Pembrolizumab Injection"
-    ]
-   },
-   {
-    "nct": "NCT07228832",
-    "drugs": [
-     "Drug: Ivonescimab Injection",
-     "Drug: Bevacizumab Injection"
     ]
    }
   ]

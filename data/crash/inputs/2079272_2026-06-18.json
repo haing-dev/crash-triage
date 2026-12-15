@@ -1,0 +1,53 @@
+{
+ "id": "2079272_2026-06-18",
+ "kind": "crash",
+ "cik": "2079272",
+ "name": "Lakewood-Amedex Biotherapeutics Inc.",
+ "date": "2026-06-18",
+ "asof": "2026-06-22",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2026-06-22",
+  "adj_close": 64.035088
+ },
+ "balance": {
+  "end": "2026-03-31",
+  "cash": 11709,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001213900-26-060640"
+ },
+ "burn6": null,
+ "shares": {
+  "end": "2026-03-31",
+  "shares": 6995469
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "These factors raise substantial doubt about the Company\u2019s ability to continue as a going concern"
+ },
+ "financing_terms": {
+  "floating_convertible": "The conversion price is equal to the lesser of (i) $10.00 per share (the \u201cFixed Price\u201d) or (ii) 80% of the lowest closing sale price of the Company\u2019s common stock during the five consecutive trading days immediately preceding the applicable conversion date (the \u201cVariable Price\u201d); provided, however, that the Variable Price shall not be less than $1.00 per share (the \u201cFloor Price\u201d).",
+  "price_reset_warrants": "The conversion price is subject to customary adjustments for stock splits, stock dividends, recapitalizations and similar transactions, as well as full-ratchet anti-dilution adjustments in the event the Company issues common stock at a price below the Fixed Price, subject to limitations that the Fixed Price will not exceed $10.00, and the Floor Price will not exceed $1.00."
+ },
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": null,
+ "insiders": {
+  "form4s": 1,
+  "from": "2026-03-20",
+  "to": "2026-07-18",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "lakewood amedex biotherapeutics",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}

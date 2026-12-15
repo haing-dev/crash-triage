@@ -1,0 +1,60 @@
+{
+ "id": "2079272_2026-10-23",
+ "kind": "crash",
+ "cik": "2079272",
+ "name": "Lakewood-Amedex Biotherapeutics Inc.",
+ "date": "2026-10-23",
+ "asof": "2026-10-27",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2026-10-27",
+  "adj_close": 5.087719
+ },
+ "balance": {
+  "end": "2026-06-30",
+  "cash": 4584774,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue",
+   "ShortTermInvestments"
+  ],
+  "accn": "0001213900-26-101512"
+ },
+ "burn6": {
+  "end": "2026-06-30",
+  "start": "2026-01-01",
+  "cash_used_ops": 2453721.0,
+  "capex": 0.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-08-03",
+  "shares": 2369688
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "19 Our independent registered public accounting firm\u2019s report contains an explanatory paragraph that expresses substantial doubt about our ability to continue as a \u201cgoing concern.\u201d Our audited financial statements for the year ended December 31, 2025 include an explanatory paragraph from our indepen"
+ },
+ "financing_terms": {
+  "floating_convertible": "Each share of Series C Preferred has a stated value of $10.00 and is convertible, at the option of the holder, into shares of the Company\u2019s common stock at a conversion price equal to the lesser of: \u25cf $10.00 per share; or \u25cf 80% of the lowest closing sale price of the Company\u2019s common stock during the five consecutive trading days immediately preceding the applicable conversion date, subject to a m",
+  "price_reset_warrants": "The conversion price is subject to customary adjustments, including adjustments for stock splits, stock dividends, recapitalizations, and similar transactions, as well as full-ratchet type adjustments in the event the Company issues common stock at a price below the Fixed Price, subject to the limitations that the Fixed Price will not exceed $10.00, and the Floor Price will not exceed $1.00."
+ },
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": null,
+ "insiders": {
+  "form4s": 0,
+  "from": "2026-07-25",
+  "to": "2026-11-22",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "lakewood amedex biotherapeutics",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}
