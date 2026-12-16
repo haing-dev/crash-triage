@@ -5,7 +5,7 @@
  "name": "Cingulate Inc.",
  "date": "2026-11-16",
  "asof": "2026-11-16",
- "final": false,
+ "final": true,
  "version": 6,
  "price": {
   "date": "2026-11-16",
@@ -47,10 +47,31 @@
   "filed": "2026-03-18"
  },
  "insiders": {
-  "form4s": 2,
+  "form4s": 4,
   "from": "2026-08-18",
-  "to": "2026-12-15",
+  "to": "2026-12-16",
   "trades": [
+   {
+    "date": "2026-12-11",
+    "filed": "2026-12-15",
+    "code": "S",
+    "value": 78221,
+    "who": "Werth Peter J."
+   },
+   {
+    "date": "2026-12-14",
+    "filed": "2026-12-15",
+    "code": "S",
+    "value": 78377,
+    "who": "Werth Peter J."
+   },
+   {
+    "date": "2026-12-15",
+    "filed": "2026-12-15",
+    "code": "S",
+    "value": 50295,
+    "who": "Werth Peter J."
+   },
    {
     "date": "2026-12-08",
     "filed": "2026-12-10",
