@@ -1,0 +1,62 @@
+{
+ "id": "1326205_2026-12-16",
+ "kind": "slide",
+ "cik": "1326205",
+ "name": "IGC Pharma, Inc.",
+ "date": "2026-12-16",
+ "asof": "2026-12-16",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-16",
+  "adj_close": 1.27
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 413000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue",
+   "ShortTermInvestments"
+  ],
+  "accn": "0001185185-26-005237"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 2767000.0,
+  "capex": 5000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-03",
+  "shares": 116687169
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {
+  "floating_convertible": "Upon the occurrence and continuation of an event of default, the holders of these notes may convert outstanding amounts into shares of the Company\u2019s common stock at a conversion price equal to a discount to the market price, including at 75% of the lowest trading price of the Company\u2019s common stock during a specified period preceding conversion."
+ },
+ "debt": {
+  "usd": 869000.0,
+  "tags": "LoansPayable"
+ },
+ "public_float": {
+  "usd": 18462163,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-18"
+ },
+ "insiders": {
+  "form4s": 2,
+  "from": "2026-09-17",
+  "to": "2026-12-17",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "igc pharma",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}

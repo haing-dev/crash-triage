@@ -49,29 +49,14 @@
  "insiders": {
   "form4s": 0,
   "from": "2026-09-15",
-  "to": "2026-12-16",
+  "to": "2026-12-17",
   "trades": []
  },
- "drug": null,
+ "drug": "emavusertib",
  "trials": {
   "query": "curis",
-  "other_trials": 2,
-  "crashed_drug_trials": 0,
-  "examples": [
-   {
-    "nct": "NCT03328078",
-    "drugs": [
-     "Emavusertib",
-     "Ibrutinib"
-    ]
-   },
-   {
-    "nct": "NCT07271667",
-    "drugs": [
-     "Emavusertib",
-     "Zanubrutinib"
-    ]
-   }
-  ]
+  "other_trials": 0,
+  "crashed_drug_trials": 2,
+  "examples": []
  }
 }
