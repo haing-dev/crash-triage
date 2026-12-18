@@ -46,7 +46,7 @@
  "insiders": {
   "form4s": 13,
   "from": "2026-09-05",
-  "to": "2026-12-17",
+  "to": "2026-12-18",
   "trades": [
    {
     "date": "2026-12-07",
@@ -92,21 +92,15 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT05552755",
-    "drugs": [
-     "REC-4881"
-    ]
-   },
-   {
-    "nct": "NCT07819136",
-    "drugs": [
-     "REC-7735"
-    ]
-   },
-   {
     "nct": "NCT06678659",
     "drugs": [
      "REC-1245"
+    ]
+   },
+   {
+    "nct": "NCT05552755",
+    "drugs": [
+     "REC-4881"
     ]
    },
    {
@@ -114,6 +108,12 @@
     "drugs": [
      "GTAEXS617",
      "SoC"
+    ]
+   },
+   {
+    "nct": "NCT07819136",
+    "drugs": [
+     "REC-7735"
     ]
    }
   ]

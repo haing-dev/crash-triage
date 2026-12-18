@@ -46,10 +46,38 @@
   "filed": "2026-02-19"
  },
  "insiders": {
-  "form4s": 13,
+  "form4s": 14,
   "from": "2026-08-22",
-  "to": "2026-12-17",
+  "to": "2026-12-18",
   "trades": [
+   {
+    "date": "2026-12-16",
+    "filed": "2026-12-17",
+    "code": "S",
+    "value": 714720,
+    "who": "Squarer Ron"
+   },
+   {
+    "date": "2026-12-16",
+    "filed": "2026-12-17",
+    "code": "S",
+    "value": 390757,
+    "who": "Squarer Ron"
+   },
+   {
+    "date": "2026-12-16",
+    "filed": "2026-12-17",
+    "code": "S",
+    "value": 534694,
+    "who": "Squarer Ron"
+   },
+   {
+    "date": "2026-12-16",
+    "filed": "2026-12-17",
+    "code": "S",
+    "value": 6150,
+    "who": "Squarer Ron"
+   },
    {
     "date": "2026-12-02",
     "filed": "2026-12-02",
@@ -381,15 +409,11 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT06431893",
+    "nct": "NCT05003986",
     "drugs": [
-     "Pegtibatinase"
-    ]
-   },
-   {
-    "nct": "NCT03406611",
-    "drugs": [
-     "Pegtibatinase"
+     "Sparsentan",
+     "Sparsentan",
+     "Sparsentan"
     ]
    },
    {
@@ -399,11 +423,15 @@
     ]
    },
    {
-    "nct": "NCT05003986",
+    "nct": "NCT06431893",
     "drugs": [
-     "Sparsentan",
-     "Sparsentan",
-     "Sparsentan"
+     "Pegtibatinase"
+    ]
+   },
+   {
+    "nct": "NCT03406611",
+    "drugs": [
+     "Pegtibatinase"
     ]
    }
   ]

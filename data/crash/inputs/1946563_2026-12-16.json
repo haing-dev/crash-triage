@@ -1,0 +1,75 @@
+{
+ "id": "1946563_2026-12-16",
+ "kind": "crash",
+ "cik": "1946563",
+ "name": "60 DEGREES PHARMACEUTICALS, INC.",
+ "date": "2026-12-16",
+ "asof": "2026-12-17",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-17",
+  "adj_close": 1.51
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 306191,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001554855-26-002390"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 3678338.0,
+  "capex": 0.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-16",
+  "shares": 4484622
+ },
+ "going_concern": {
+  "flag": true,
+  "quote": "Going Concern In their audit report for the fiscal year ended December 31, 2025, our auditors have expressed substantial doubt as to our ability to continue as a going concern"
+ },
+ "financing_terms": {
+  "floating_convertible": "The potentially dilutive securities excluded consisted of 42,414 stock options, 2,500 vested but unissued consulting share awards and 2,944,529 warrants at September 30, 2026 (34,414 stock options, no unissued awards and 1,896,928 warrants at September 30, 2025), and 68,080 and 76,480 shares of Series A Preferred Stock, respectively, convertible at the Company\u2019s option at a conversion price equal "
+ },
+ "debt": {
+  "usd": 150030.0,
+  "tags": "LongTermDebt"
+ },
+ "public_float": {
+  "usd": 3340000,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-30"
+ },
+ "insiders": {
+  "form4s": 0,
+  "from": "2026-09-17",
+  "to": "2026-12-18",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "60 degrees pharmaceuticals",
+  "other_trials": 2,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT06656351",
+    "drugs": [
+     "Tafenoquine 100mg"
+    ]
+   },
+   {
+    "nct": "NCT06207370",
+    "drugs": [
+     "Tafenoquine"
+    ]
+   }
+  ]
+ }
+}
