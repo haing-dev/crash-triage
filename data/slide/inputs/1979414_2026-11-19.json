@@ -5,7 +5,7 @@
  "name": "NEONC TECHNOLOGIES HOLDINGS, INC.",
  "date": "2026-11-19",
  "asof": "2026-11-19",
- "final": false,
+ "final": true,
  "version": 6,
  "price": {
   "date": "2026-11-19",
@@ -49,7 +49,7 @@
  "insiders": {
   "form4s": 16,
   "from": "2026-08-21",
-  "to": "2026-12-18",
+  "to": "2026-12-19",
   "trades": [
    {
     "date": "2026-12-10",
@@ -220,17 +220,17 @@
     ]
    },
    {
+    "nct": "NCT05023018",
+    "drugs": [
+     "NEO100"
+    ]
+   },
+   {
     "nct": "NCT06047379",
     "drugs": [
      "NEO212 Oral Capsule",
      "Ipilimumab",
      "Pembrolizumab"
-    ]
-   },
-   {
-    "nct": "NCT05023018",
-    "drugs": [
-     "NEO100"
     ]
    }
   ]
