@@ -1,0 +1,44 @@
+{
+ "cik": "1782303",
+ "name": "Boundless Bio, Inc.",
+ "ticker": "BOLD",
+ "date": "2026-12-21",
+ "status": "read",
+ "source": {
+  "filing_date": "2026-12-21",
+  "accession": "0001193125-26-504504",
+  "doc": "d208851dex991.htm",
+  "url": "https://www.sec.gov/Archives/edgar/data/1782303/000119312526504504/d208851dex991.htm"
+ },
+ "facts": {
+  "related": false,
+  "trigger": "other",
+  "summary": "Post-merger presentation gives no clear drop cause \u00b7 Phase 1 \u00b7 SERP-01 in AATD \u00b7 not yet approved",
+  "phase": "Phase 1",
+  "drug": "SERP-01",
+  "indication": "alpha-1 antitrypsin deficiency (AATD)",
+  "market_stage": "not yet approved",
+  "primary_endpoint_met": null,
+  "subgroup_or_secondary_positive": null,
+  "safety": {
+   "treated_patients": 4,
+   "serious_drug_related_patients": 0,
+   "deaths": 0,
+   "clinical_hold_or_trial_paused": null,
+   "described_as_well_tolerated": true
+  },
+  "program_discontinued": false,
+  "evidence": {
+   "summary": "Phase 2/3 on track: Aligned with FDA and on track to initiate dosing in early 2027",
+   "primary_endpoint_met": null,
+   "safety": "No Serious Adverse Events; No Dose Limiting Toxicities",
+   "program_discontinued": null
+  },
+  "evidence_verified": {
+   "summary": true,
+   "primary_endpoint_met": false,
+   "safety": true,
+   "program_discontinued": false
+  }
+ }
+}
