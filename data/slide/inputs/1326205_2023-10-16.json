@@ -1,0 +1,67 @@
+{
+ "id": "1326205_2023-10-16",
+ "kind": "slide",
+ "cik": "1326205",
+ "name": "IGC Pharma, Inc.",
+ "date": "2023-10-16",
+ "asof": "2023-10-16",
+ "final": true,
+ "version": 6,
+ "price": {
+  "date": "2023-10-16",
+  "adj_close": 3.2
+ },
+ "balance": {
+  "end": "2023-06-30",
+  "cash": 1950000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue",
+   "ShortTermInvestments"
+  ],
+  "accn": "0001185185-23-000796"
+ },
+ "burn6": {
+  "end": "2023-06-30",
+  "start": "2023-01-01",
+  "cash_used_ops": 2985000.0,
+  "capex": 40586.666666666664,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2023-07-24",
+  "shares": 53916604
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 143000.0,
+  "tags": "LoansPayableCurrent+LongTermLoansPayable"
+ },
+ "public_float": {
+  "usd": 20812750,
+  "as_of": "2022-09-30",
+  "filed": "2023-07-07"
+ },
+ "insiders": {
+  "form4s": 0,
+  "from": "2023-07-18",
+  "to": "2023-11-15",
+  "trades": []
+ },
+ "drug": null,
+ "trials": {
+  "query": "igc pharma",
+  "other_trials": 1,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT05543681",
+    "drugs": [
+     "IGC-AD1-Active"
+    ]
+   }
+  ]
+ }
+}

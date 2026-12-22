@@ -1,0 +1,194 @@
+{
+ "id": "1782303_2026-12-21",
+ "kind": "crash",
+ "cik": "1782303",
+ "name": "Boundless Bio, Inc.",
+ "date": "2026-12-21",
+ "asof": "2026-12-21",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-21",
+  "adj_close": 0.43099999
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 62894000,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue",
+   "ShortTermInvestments"
+  ],
+  "accn": "0001193125-26-454406"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 31855000.0,
+  "capex": 38000.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-06",
+  "shares": 23611406
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {},
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 18000000,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-09"
+ },
+ "insiders": {
+  "form4s": 8,
+  "from": "2026-09-22",
+  "to": "2026-12-22",
+  "trades": [
+   {
+    "date": "2026-11-23",
+    "filed": "2026-11-25",
+    "code": "P",
+    "value": 2161,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-18",
+    "filed": "2026-11-20",
+    "code": "P",
+    "value": 53354,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-19",
+    "filed": "2026-11-20",
+    "code": "P",
+    "value": 98263,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-20",
+    "filed": "2026-11-20",
+    "code": "P",
+    "value": 92614,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-13",
+    "filed": "2026-11-17",
+    "code": "P",
+    "value": 3348,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-17",
+    "filed": "2026-11-17",
+    "code": "P",
+    "value": 29801,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-06",
+    "filed": "2026-11-10",
+    "code": "P",
+    "value": 4080,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-10",
+    "filed": "2026-11-10",
+    "code": "P",
+    "value": 598,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-03",
+    "filed": "2026-11-05",
+    "code": "P",
+    "value": 5412,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-04",
+    "filed": "2026-11-05",
+    "code": "P",
+    "value": 1241,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-11-05",
+    "filed": "2026-11-05",
+    "code": "P",
+    "value": 20136,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-10-27",
+    "filed": "2026-10-29",
+    "code": "P",
+    "value": 25697,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-10-22",
+    "filed": "2026-10-26",
+    "code": "P",
+    "value": 13920,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-10-23",
+    "filed": "2026-10-26",
+    "code": "P",
+    "value": 14837,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-10-26",
+    "filed": "2026-10-26",
+    "code": "P",
+    "value": 22862,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-10-16",
+    "filed": "2026-10-20",
+    "code": "P",
+    "value": 276553,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-10-19",
+    "filed": "2026-10-20",
+    "code": "P",
+    "value": 29929,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-10-19",
+    "filed": "2026-10-20",
+    "code": "P",
+    "value": 42590,
+    "who": "TANG KEVIN"
+   },
+   {
+    "date": "2026-10-20",
+    "filed": "2026-10-20",
+    "code": "P",
+    "value": 521,
+    "who": "TANG KEVIN"
+   }
+  ]
+ },
+ "drug": null,
+ "trials": {
+  "query": "boundless bio",
+  "other_trials": 0,
+  "crashed_drug_trials": 0,
+  "examples": []
+ }
+}
