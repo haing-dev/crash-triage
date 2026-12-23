@@ -48,7 +48,7 @@
  "insiders": {
   "form4s": 6,
   "from": "2026-09-05",
-  "to": "2026-12-22",
+  "to": "2026-12-23",
   "trades": [
    {
     "date": "2026-11-30",
@@ -94,9 +94,15 @@
   "crashed_drug_trials": 0,
   "examples": [
    {
-    "nct": "NCT06496243",
+    "nct": "NCT06982508",
     "drugs": [
-     "obicetrapib 10 mg + obicetrapib/evolocumab 140 mg Q 2 weeks"
+     "Obicetrapib 10mg"
+    ]
+   },
+   {
+    "nct": "NCT05202509",
+    "drugs": [
+     "Obicetrapib"
     ]
    },
    {
@@ -106,9 +112,9 @@
     ]
    },
    {
-    "nct": "NCT06982508",
+    "nct": "NCT07794670",
     "drugs": [
-     "Obicetrapib 10mg"
+     "Obicetrapib 10 mg"
     ]
    },
    {
@@ -116,12 +122,6 @@
     "drugs": [
      "obicetrapib 10 mg + ezetimibe 10 mg FDC daily",
      "Obicetrapib 10 mg"
-    ]
-   },
-   {
-    "nct": "NCT05202509",
-    "drugs": [
-     "Obicetrapib"
     ]
    }
   ]
