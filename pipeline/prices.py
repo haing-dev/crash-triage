@@ -85,8 +85,16 @@ def massive_daily(st, uni):
     d, updated = date.fromisoformat(last) + timedelta(days=1), set()
     while d <= date.today():
         if d.weekday() < 5:
-            j = get(f"https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{d}?adjusted=true&apiKey={MK}",
-                    headers={"User-Agent": "crash-triage"}) or {}
+            try:
+                j = get(f"https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{d}?adjusted=true&apiKey={MK}",
+                        headers={"User-Agent": "crash-triage"}) or {}
+            except Exception as e:  # noqa: BLE001
+                # The free plan refuses (HTTP 403) a day whose bars are not out yet: today, and often the day before
+                # when the run starts early in the morning. Stop here and keep what is saved; the next run asks again.
+                # Before 2026-12-24 this raised, the companies already updated were not marked done, and the job
+                # fetched up to 380 of them again from Twelve Data (30-50 minute runs).
+                print(f"massive: stopped at {d} ({str(e)[:60]}); next run continues from there")
+                break
             res = j.get("results") or []
             if res:
                 for r in res:
@@ -101,8 +109,12 @@ def massive_daily(st, uni):
         d += timedelta(days=1)
     # splits since the last check: re-base older closes and add them to the stored list
     since = st.get("massive_splits_since") or (date.today() - timedelta(days=10)).isoformat()
-    j = get(f"https://api.massive.com/stocks/v1/splits?execution_date.gte={since}&limit=5000&sort=execution_date.asc&apiKey={MK}",
-            headers={"User-Agent": "crash-triage"}) or {}
+    try:
+        j = get(f"https://api.massive.com/stocks/v1/splits?execution_date.gte={since}&limit=5000&sort=execution_date.asc&apiKey={MK}",
+                headers={"User-Agent": "crash-triage"}) or {}
+    except Exception as e:  # noqa: BLE001
+        print("massive splits: not read this run, asked again next run:", str(e)[:80])
+        return updated                              # massive_splits_since stays where it was
     seen = set(st.setdefault("splits_applied", []))
     for sp in j.get("results") or []:
         cik = by_tick.get(sp.get("ticker", "").upper())
@@ -145,6 +157,8 @@ def main():
             st["done"][cik] = today
     except Exception as e:
         print("massive daily update failed, falling back to Twelve Data:", str(e)[:200])
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(st, indent=0))           # Massive's progress is kept even if nothing else runs
     # benchmarks: biotech index ETF (XBI) and S&P 500 ETF (SPY), refreshed daily
     for b in BENCH:
         if TD and st["done"].get(b, "") < (date.today() - timedelta(days=3)).isoformat() and budget["twelvedata"] > 0:
@@ -218,6 +232,7 @@ def main():
         STATE.write_text(json.dumps(st, indent=0))
     print(f"raw closes: {sum(1 for v in raw.values() if not str(v).startswith('failed'))} companies")
     need = {s: sum(1 for u in uni if u["price_source"] == s and u["cik"] not in st["done"]) for s in budget}
+    STATE.write_text(json.dumps(st, indent=0))
     print(f"this run: {got} · still to fetch for the first time: {need} · failures: {len(st['failed'])}")
 
 

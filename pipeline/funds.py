@@ -9,8 +9,13 @@ Method (hedgefollow.com's "manager-weighted" return, START weights, as verified 
   left out), each one's price return from the last close on or before the end of q-1 to the last close on or before
   the end of q (a stock that stopped trading: its last close), value-weighted (MW) and equal-weighted (EW);
   quarters chained. 5 years = the last 20 quarters with a result, 3 years = the last 12.
-Consistent = 5-year annualised MW above XBI and above SPY over the same quarters AND ahead of XBI in at least 3 of
-  the 5 four-quarter blocks. The page shows the 20 consistent funds with the highest 5-year MW return.
+Shown (ranked tabs) = 5-year annualised MW above the sector fund and above SPY over the same quarters AND ahead of the
+  sector fund in at least 3 of the 5 four-quarter blocks, the coverage rule below, and the peer rules: at least 8
+  positions, the largest at most 40% of the top 20, under 20% of the 13F in funds and ETFs (medians over the 20
+  quarters). Ordered by 5-year MW, with no rank labels: the filter does not tell skill from luck (stock-screener
+  fund_tracker/review_2026-12-08, 3.1). Luck odds per fund (luck): the share of simulated no-skill funds with the
+  fund's own quarterly swings around the sector fund that pass the same filter. Special situations is not ranked:
+  activist, distressed and merger funds are listed by 13F value (their 13F long list is not their record).
 Prices (2026-12-09; reasons, checks and before / after in stock-screener docs/research/equity/fund_tracker/):
   1. Daily price file, guarded (qret): the price at each quarter end must be at most a week old (an older one = the
      security was not trading, or the ticker's file holds another company's earlier history); a security that
@@ -29,9 +34,11 @@ After-filing return (after_filing): the same top 20 bought at the first close af
 Estimated average cost (break-even), HedgeFollow style: positions tracked by company (CUSIP changes merged), shares put on
   today's share basis using the split-adjusted price series; shares added in a quarter priced at that quarter's
   average close (13F quarter-end price before daily prices exist); sales leave the average unchanged. P&L = latest / cost - 1.
-Accumulation: per stock, among the 20 funds, how many opened or added in the latest 13F quarter, the dollars added
-  (change in shares x that quarter-end price) and the move since the quarter end. "Not run up yet" = latest close at
-  most 20% above the quarter-end price.
+Conviction buys (buys): per stock, the listed funds whose latest 13F shows a new position of 2%+ of the book or shares
+  bought worth 1%+ of the book at the quarter-end price (not weight moved by price), ordered by the share of the book
+  bought; positions disclosed late in a NEW HOLDINGS amendment are flagged, as are priced share sales by the company
+  in the quarter and the listed funds' combined share of the company (biotech universe, from the screener's records).
+  Funds and ETFs are left out. Large sales (sells): positions of 2%+ sold out, or shares worth 1%+ of the book sold.
 
 Steps (each resumable, caches under data/funds/):
   python funds.py collect [--minutes N]   13F filings of every candidate (SEC), CUSIP -> ticker (OpenFIGI)
@@ -52,7 +59,8 @@ BOOKS = {"biotech": {"dir": "funds", "bench": "XBI", "key": "XBI", "min_val": 5e
          "energy": {"dir": "funds_energy", "bench": "XLE", "key": "T:XLE", "min_val": 2.5e8, "extra": ["XLE"]},
          "financials": {"dir": "funds_financials", "bench": "XLF", "key": "T:XLF", "min_val": 2.5e8, "extra": ["XLF"]},
          "tech": {"dir": "funds_tech", "bench": "XLK", "key": "T:XLK", "min_val": 2.5e8, "extra": ["XLK"]},
-         "special": {"dir": "funds_special", "bench": "IWM", "key": "T:IWM", "min_val": 2.5e8, "extra": ["IWM"]},
+         "special": {"dir": "funds_special", "bench": "IWM", "key": "T:IWM", "min_val": 2.5e8, "extra": ["IWM"],
+                     "ranked": False},     # activist / distressed / merger funds: the 13F long list is not their record
          "generalist": {"dir": "funds_generalist", "bench": "SPY", "key": "SPY", "min_val": 1e9, "extra": [], "show": 25}}
 BOOK = os.environ.get("FUNDS_BOOK", "biotech")
 CFG = BOOKS[BOOK]
@@ -78,8 +86,12 @@ TD_FAILS = 3                             # failed Twelve Data calls in a row (ou
 TD = os.environ.get("TWELVEDATA_API_KEY", "")
 MK = os.environ.get("MASSIVE_API_KEY", "")
 FIGI_KEY = os.environ.get("OPENFIGI_API_KEY", "")
-DOLLARS_FROM = "2023-01-03"
-US_EXCH = {"US", "UN", "UW", "UQ", "UA", "UR", "UP", "UV", "UF"}               # 13F values are in $ thousands before this filing date, whole $ after
+DOLLARS_FROM = "2023-01-03"                # 13F values are in $ thousands before this filing date, whole $ after
+# US venues in OpenFIGI's exchange-code list (checked 2026-12-24). A CUSIP that no longer maps under the composite
+# code "US" (bought, merged, re-registered) can still map on a single venue (Frontier: FYBR on UB and UX only).
+US_EXCH = {"US", "UA", "UB", "UC", "UD", "UE", "UF", "UI", "UJ", "UL", "UM", "UN", "UO", "UP", "UQ", "UR", "UT", "UU",
+           "UV", "UW", "UX", "VF", "VJ", "VK", "VL", "VT", "VY", "OC", "OD", "PQ"}
+PRIMARY = ["US", "UN", "UW", "UQ", "UR", "UA", "UP"]   # preferred listing when a CUSIP maps on several venues
 # Price guards, prices from the filings, coverage rule, after-filing return (2026-12-09; reasons and tests in
 # stock-screener docs/research/equity/fund_tracker/review_2026-12-08 and fixes_2026-12-09).
 STALE = 7                                # days: a close counts for a date only if it is at most this much older
@@ -94,6 +106,14 @@ FACTORS = [1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 15.0, 20.0, 25.0, 50.0]
           [1.0 / n for n in (5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50)]
 READY_DAYS, READY_SHARE = 25, 0.01       # the newest quarter is used once under 1% of the top-20 value waits for a
                                          # refreshed price file, or 25 days after the quarter end
+# Review fixes of 2026-12-24 (stock-screener docs/research/equity/fund_tracker/fixes_2026-12-24/FIXES.md):
+# peer rules: a copied top 20 is a fund's record only if it is a spread of stock picks. Medians over the 20 quarters.
+PEER_MIN_N, PEER_MAX_W, PEER_MAX_FUNDS = 8, 0.40, 0.20   # positions in the 13F; largest share of the top 20; funds/ETFs
+COMMODITY_TRUST = re.compile(r"PHYSICAL|GOLD TR|SILVER TR|GOLD SHARES|PLATINUM|PALLADIUM|URANIUM|BULLION")
+# conviction: a buy counts when it is a new position of 2% of the book or more, or shares bought worth 1% of the book
+# or more (quarter-end price); a sale counts when a position of 2%+ is sold out or shares worth 1%+ are sold
+BUY_NEW, BUY_ADD, SELL_EXIT, SELL_CUT = 0.02, 0.01, 0.02, 0.01
+LUCK_DRAWS = 200000                      # simulated no-skill funds behind the luck odds
 
 
 def qends(a, b):
@@ -230,24 +250,49 @@ def collect(minutes, figi_minutes=15):
             src = item[4] if len(item) > 4 else cik      # filer that holds this period
             if rd < start or time.time() > t_end:
                 continue
+            news = []                                            # NEW HOLDINGS amendments after the latest restatement
             for afd, aacc in (item[3] if len(item) > 3 else []):     # the latest restatement replaces the original
                 try:
-                    if amend_type(src, aacc, st) == "RESTATEMENT":
-                        fd, acc = afd, aacc
+                    kind = amend_type(src, aacc, st)
+                    if kind == "RESTATEMENT":
+                        fd, acc, news = afd, aacc, []
+                    elif kind == "NEW HOLDINGS":                 # positions disclosed late (confidential treatment
+                        news.append((afd, aacc))                 # ended, or left out by mistake): added to the period
                 except Exception as e:  # noqa: BLE001
                     print(cik, rd, "amendment check failed", str(e)[:80])
             save_state(st)
             p = F13 / cik / f"{rd}.json"
-            if p.exists() and json.loads(p.read_text()).get("accession") == acc:
-                continue
-            try:
-                b = info_table(src, acc)
-                rows = parse_table(b, fd) if b else []
-            except Exception as e:  # noqa: BLE001
-                print(cik, rd, "failed", str(e)[:120])
-                continue
-            p.write_text(json.dumps({"period": rd, "filed": fd, "accession": acc, "rows": rows}, separators=(",", ":")))
-            print(c["name"][:30], rd, len(rows), "positions")
+            j = json.loads(p.read_text()) if p.exists() else {}
+            if j.get("accession") != acc:
+                try:
+                    b = info_table(src, acc)
+                    rows = parse_table(b, fd) if b else []
+                except Exception as e:  # noqa: BLE001
+                    print(cik, rd, "failed", str(e)[:120])
+                    continue
+                j = {"period": rd, "filed": fd, "accession": acc, "rows": rows}
+                print(c["name"][:30], rd, len(rows), "positions")
+            had = {x["accession"]: x for x in j.get("late", [])}
+            late = []
+            for afd, aacc in news:
+                if aacc in had:
+                    late.append(had[aacc])
+                    continue
+                try:
+                    b = info_table(src, aacc)
+                    late.append({"filed": afd, "accession": aacc, "rows": parse_table(b, afd) if b else []})
+                    print(c["name"][:30], rd, "late-disclosed positions:", len(late[-1]["rows"]), "filed", afd)
+                except Exception as e:  # noqa: BLE001
+                    print(cik, rd, "new-holdings amendment failed", str(e)[:100])
+                    if aacc in had:
+                        late.append(had[aacc])
+            if late:
+                j["late"] = late
+            else:
+                j.pop("late", None)
+            text = json.dumps(j, separators=(",", ":"))
+            if not p.exists() or p.read_text() != text:
+                p.write_text(text)
     figi(time.time() + figi_minutes * 60)
 
 
@@ -271,15 +316,23 @@ def sec_tickers():
 def figi(t_end):
     sec_tickers()
     have = json.loads(FIGI.read_text()) if FIGI.exists() else {}
-    need = set()
+    need, top = set(), set()
     for p in F13.glob("*/*.json"):
         if p.name.startswith("_"):
             continue
-        for r in json.loads(p.read_text())["rows"]:
+        j = json.loads(p.read_text())
+        rows = j["rows"] + [r for x in j.get("late", []) for r in x["rows"]]
+        if j.get("period", "") >= WINDOW_FROM:
+            top.update(r[0] for r in top20(rows))
+        for r in rows:
             f = have.get(r[0])
             if not f or f.get("v") not in (2, 3, 4) or (f.get("v") == 2 and not f.get("t")) \
                     or (f.get("v") == 3 and not f.get("t") and r[0][:1].isalpha()):
                 need.add(r[0])
+    # second look on every US venue (US_EXCH widened 2026-12-24) for top-20 CUSIPs the narrower retry left without a
+    # ticker; done once per CUSIP ("x")
+    need |= {c for c in top if (have.get(c) or {}).get("v") == 3 and not have[c].get("t") and not have[c].get("x")
+             and not c[:1].isalpha()}
     need = sorted(need)
     print("CUSIPs to map:", len(need))
     gap = 0.25 if FIGI_KEY else 2.6
@@ -288,8 +341,8 @@ def figi(t_end):
         if time.time() > t_end:
             break
         chunk = need[i:i + size]
-        retry = [c for c in chunk if have.get(c, {}).get("v") == 2]       # US composite empty: any US exchange
-        cins = [c for c in chunk if have.get(c, {}).get("v") == 3]        # foreign code (letter first): ID_CINS
+        cins = [c for c in chunk if have.get(c, {}).get("v") == 3 and c[:1].isalpha()]   # foreign code: ID_CINS
+        retry = [c for c in chunk if have.get(c, {}).get("v") in (2, 3) and c not in cins]  # composite empty: any US venue
         body = json.dumps([{"idType": "ID_CINS", "idValue": c} if c in cins else
                            dict({"idType": "ID_CUSIP", "idValue": c}, **({} if c in retry else {"exchCode": "US"}))
                            for c in chunk]).encode()
@@ -305,10 +358,12 @@ def figi(t_end):
             continue
         for c, x in zip(chunk, res):
             data = [d for d in (x.get("data") or []) if d.get("exchCode") in US_EXCH]   # US listings only
-            data.sort(key=lambda d: d.get("exchCode") != "US")
+            data.sort(key=lambda d: PRIMARY.index(d["exchCode"]) if d["exchCode"] in PRIMARY else len(PRIMARY))
             d = data[0] if data else {}
             have[c] = {"t": d.get("ticker", ""), "n": d.get("name", ""), "k": d.get("securityType2") or d.get("securityType", ""),
                        "v": 4 if c in cins else (3 if c in retry else 2)}
+            if c in retry:
+                have[c]["x"] = 1
         FIGI.write_text(json.dumps(have, separators=(",", ":"), sort_keys=True))
         time.sleep(gap)
 
@@ -707,11 +762,22 @@ def units_fix(rows):
 
 
 def holdings(cik):
+    """{period: filing}. "rows" = what the fund held at the quarter end: the 13F (or its latest restatement) plus
+    positions disclosed later in NEW HOLDINGS amendments; "rows0" = the 13F as filed (what a reader saw on the filing
+    date); "late" = {cusip: date the late amendment was filed}."""
     out = {}
     for p in sorted((F13 / cik).glob("*.json")):
         if not p.name.startswith("_"):
             j = json.loads(p.read_text())
-            j["rows"] = units_fix(j["rows"])
+            j["rows0"] = units_fix(j["rows"])
+            have = {r[0] for r in j["rows0"]}
+            late, extra = {}, []
+            for x in j.get("late", []):
+                for r in units_fix(x["rows"]):
+                    if r[0] not in have and r[0] not in late:
+                        late[r[0]] = x["filed"]
+                        extra.append(r)
+            j["rows"], j["late"] = j["rows0"] + extra, late
             out[j["period"]] = j
     return out
 
@@ -899,7 +965,7 @@ def after_filing(cik, h, fg, q5, bench_key):
             return None
         fa = min(filed[a], _shift(a, 60))
         fb = min(filed.get(b) or _shift(b, 46), _shift(b, 60))
-        rows = top20(h[a]["rows"])
+        rows = top20(h[a].get("rows0", h[a]["rows"]))          # as filed: late-disclosed positions were not public yet
         keys = [security(r[0], fg, r[1], a)[0] for r in rows]
         live = [series(k)[0][-1] for k in keys + [bench_key]         # files still running: last day they reach
                 if k and series(k)[0] and series(k)[0][-1] > fa and not _last_day(k, len(series(k)[0]) - 1)]
@@ -981,14 +1047,19 @@ def positions(h, fg):
     out, gs = {}, {}
     for q in ps:
         rows = {}
+        lt = h[q].get("late") or {}
         for r in h[q]["rows"]:
             if r[3] <= 0 or r[4] <= 0:
                 continue
             k, t, nm = security(r[0], fg, r[1], q)
             key = k or "C:" + r[0]
-            x = rows.setdefault(key, {"k": k, "t": t, "n": nm or r[1], "cu": r[0], "sh": 0.0, "v": 0.0})
+            x = rows.setdefault(key, {"k": k, "t": t, "n": nm or r[1], "cu": r[0], "sh": 0.0, "v": 0.0, "orig": False, "late": None})
             x["sh"] += r[4]
             x["v"] += r[3]
+            if r[0] in lt:
+                x["late"] = lt[r[0]]
+            else:
+                x["orig"] = True
         for key, x in rows.items():
             x["px13"] = x["v"] / x["sh"]
             adj = adj_at(x["k"], q) if x["k"] else None
@@ -1062,8 +1133,16 @@ def portfolio(cik, h, fg, latest):
                     "v": x["v"], "sh": x["sh"], "a": act, "chg": chg,
                     "dv": (x["sh_adj"] - (p0["sh_adj"] if p0 else 0)) * qpx, "qpx": qpx, "px": lp, "cost": cost,
                     "pl": (lp / cost - 1) if lp and cost else None, "since": (lp / qpx - 1) if lp and qpx else None,
-                    "first": c.get("first"), "early": c.get("first") == ps[0], "chk": x["chk"], "sh_adj": x["sh_adj"]})
-    sold = [{"t": p0["t"], "n": (p0["n"] or "")[:48], "v": p0["v"]} for key, p0 in prow.items() if key not in rows]
+                    "first": c.get("first"), "early": c.get("first") == ps[0], "chk": x["chk"], "sh_adj": x["sh_adj"],
+                    "late": None if x["orig"] else x["late"]})
+    sold = []
+    for key, p0 in prow.items():
+        if key in rows:
+            continue
+        qpx = adj_at(p0["k"], last) if p0["k"] else None
+        lp = actual_px(p0["k"], p0["t"], latest)[0] if p0["k"] else None
+        sold.append({"key": key, "cu": p0["cu"], "t": p0["t"], "n": (p0["n"] or "")[:48], "v": p0["v"], "w0": p0["v"] / ptot if ptot else 0,
+                     "qpx": qpx, "px": lp, "since": (lp / qpx - 1) if lp and qpx else None})
     sold.sort(key=lambda x: -x["v"])
     have = [x for x in out if x["px"] and x["cost"]]
     cost = sum(x["sh_adj"] * x["cost"] for x in have)
@@ -1076,6 +1155,127 @@ def portfolio(cik, h, fg, latest):
 
 
 LAST_Q = "9999-12-31"
+
+
+# ------------------------------------------------------------------------------------------- review fixes 2026-12-24
+def is_fund(cusip, name, fg):
+    """An ETF, closed-end fund or other pooled vehicle (OpenFIGI type 'Mutual Fund'), not a company; physical
+    commodity trusts count as holdings in the mining book."""
+    return (fg.get(cusip) or {}).get("k") == "Mutual Fund" and not (BOOK == "resources" and COMMODITY_TRUST.search((name or "").upper()))
+
+
+_SHO = {}
+
+
+def shares_out(key, d):
+    """Shares outstanding on the cover page dated nearest the quarter end d, within 120 days before to 75 days after
+    (the next 10-Q's cover is usually the nearest; it also catches a company that listed during the quarter); from the
+    screener's records, biotech universe only. None when no cover page is that close."""
+    if not key or key.startswith(("T:", "C:")) or key in ("SPY", "XBI"):
+        return None
+    if key not in _SHO:
+        p = DATA / "shares" / f"{key}.json"
+        _SHO[key] = json.loads(p.read_text()).get("rows", []) if p.exists() else []
+    lo, hi = _shift(d, -120), _shift(d, 75)
+    rows = [r for r in _SHO[key] if lo <= r[0] <= hi and r[2]]
+    if not rows:
+        return None
+    gap = lambda r: abs((date.fromisoformat(r[0][:10]) - date.fromisoformat(d)).days)
+    return min(rows, key=gap)[2]
+
+
+def peer(h, fg, q5):
+    """Is the copied top 20 a record of stock picking? Medians over the 20 quarters (START weights): positions in the
+    13F, the largest position's share of the top 20, and the share of the 13F value in funds and ETFs (physical
+    commodity trusts count as holdings in the mining book). Returns (stats, reasons the fund is set apart)."""
+    n, lw, fs = [], [], []
+    for b in q5:
+        rows = h[prevq(b)]["rows"]
+        tot = sum(r[3] for r in rows) or 1.0
+        t20 = top20(rows)
+        n.append(len(rows))
+        lw.append(max(r[3] for r in t20) / (sum(r[3] for r in t20) or 1.0))
+        fs.append(sum(r[3] for r in rows if is_fund(r[0], r[1], fg)) / tot)
+    st = {"n": statistics.median(n), "largest": statistics.median(lw), "funds": statistics.median(fs)}
+    why = []
+    if st["n"] < PEER_MIN_N:
+        why.append("%d positions" % st["n"])
+    if st["largest"] > PEER_MAX_W:
+        why.append("one position is %d%% of the top 20" % round(100 * st["largest"]))
+    if st["funds"] >= PEER_MAX_FUNDS:
+        why.append("%d%% of the 13F in funds and ETFs" % round(100 * st["funds"]))
+    return st, why
+
+
+_LUCK = None
+
+
+def _luck_table():
+    """Sorted pass scores of LUCK_DRAWS simulated no-skill funds (fixed seed): five four-quarter blocks of log return
+    against the sector fund, each N(0, 1) in units of the block's spread; score = the 5-year sum when 3 or more blocks
+    are ahead, else minus infinity. P(pass) at hurdle z = share of scores above z."""
+    global _LUCK
+    if _LUCK is None:
+        import random
+        rnd = random.Random(20261224)
+        sc = []
+        for _ in range(LUCK_DRAWS):
+            z = [rnd.gauss(0.0, 1.0) for _ in range(BLOCKS)]
+            sc.append(sum(z) if sum(1 for v in z if v > 0) >= MIN_BLOCKS else -math.inf)
+        _LUCK = sorted(sc)
+    return _LUCK
+
+
+def luck(fund_q, sect_q, spy_q):
+    """How often a fund with NO skill and this fund's quarterly swings around the sector fund passes the page's filter
+    (ahead of the sector fund and of SPY over 5 years, ahead of the sector fund in 3 of the 5 four-quarter blocks).
+    In logs the filter reads: sum of the 20 quarterly excess returns e > max(0, gap to SPY), and 3+ block sums > 0. The
+    fund's e are taken as independent normal with mean 0 and the fund's own standard deviation (normal tails: real
+    books have fatter ones, which makes luck more likely, not less). Returns (odds, tracking error a year)."""
+    e = [math.log1p(f) - math.log1p(b) for f, b in zip(fund_q, sect_q)]
+    sd = statistics.stdev(e) if len(e) > 2 else 0.0
+    if sd <= 0:
+        return None, 0.0
+    gap = sum(math.log1p(x) for x in spy_q) - sum(math.log1p(x) for x in sect_q)
+    tab = _luck_table()
+    z = max(0.0, gap) / (sd * math.sqrt(len(e) / BLOCKS))
+    return (len(tab) - bisect_right(tab, z)) / len(tab), sd * 2
+
+
+def offered(key, a, b):
+    """A priced share sale (offering or private placement) the company filed in the quarter a -> b, from the
+    screener's financing records (biotech universe only): {"price", "filed"} of the last one, or None."""
+    if not key or key.startswith("T:") or key in ("SPY", "XBI"):
+        return None
+    pr = DATA / "raises" / f"{key}.json"
+    if not pr.exists():
+        return None
+    hit = [z for z in json.loads(pr.read_text()).get("raises", []) if z.get("type") == "priced" and a < z["filed"] <= b
+           and (z.get("price") or 0) >= 0.01]
+    return {"price": hit[-1]["price"], "filed": hit[-1]["filed"]} if hit else None
+
+
+def check_out(out):
+    """Checks before a book's file is written; a failure keeps the last good file on the site. Returns problems."""
+    bad = []
+    finite = lambda v: isinstance(v, (int, float)) and math.isfinite(v)
+    for f in out["funds"]:
+        if out.get("ranked", True):
+            if not f.get("ranked") or not f.get("peer_ok") or not f.get("ahead"):
+                bad.append("%s shown but does not pass the filter" % f["name"])
+            if not finite(f.get("a5")):
+                bad.append("%s has no 5-year figure" % f["name"])
+            for q, mw, ew, cov in f.get("quarters", []):
+                if not finite(mw) or mw > 5.0 or mw < -0.99:
+                    bad.append("%s quarter %s return %s: a price error" % (f["name"], q, mw))
+    for t, b in out["bench"].items():
+        if not all(finite(v) for v in b["blocks"]):
+            bad.append("benchmark %s incomplete" % t)
+    try:
+        json.dumps(out, allow_nan=False, default=lambda x: None)
+    except ValueError:
+        bad.append("a figure is not a number (NaN or infinity)")
+    return bad
 
 
 def waiting_share(q, fg):
@@ -1101,7 +1301,7 @@ def waiting_share(q, fg):
 def last_quarter(fg, today=None):
     """The newest quarter end the tables can use: the last one the price files reach, or the one before while the
     ticker files (benchmark included) are still being refetched after it. Gives up waiting after READY_DAYS."""
-    last = max(series("SPY")[0][-1], series("XBI")[0][-1])
+    last = max(d for k in ("SPY", "XBI") for d in series(k)[0][-1:])
     q = [x for x in qends("2020-12-31", last) if x <= last][-1]
     today = today or date.today().isoformat()
     if today <= _shift(q, READY_DAYS):
@@ -1116,6 +1316,7 @@ def build():
     global LAST_Q
     fg = json.loads(FIGI.read_text()) if FIGI.exists() else {}
     latest = json.loads(LATEST.read_text()) if LATEST.exists() else {"date": "", "close": {}}
+    ranked_tab = CFG.get("ranked", True)
     # last quarter-end with a full quarter of prices
     LAST_Q = last_quarter(fg)
     qs = [q for q in qends("2021-03-31", LAST_Q)]
@@ -1139,17 +1340,17 @@ def build():
         return {"c5": c5, "a5": ann(c5, 5), "e5": ann(chain(e5), 5), "c3": c3, "a3": ann(c3, 3), "e3": ann(chain(e3), 3),
                 "blocks": blocks, "lastq": r5[-1]}
     bs = {t: stats({q: (bench[t][q], bench[t][q], 1) for q in qs}) for t in bench}
+    who = lambda c: " · ".join(x for x in (c.get("manager", ""), c.get("style", "")) if x)
     rows, skipped, honor = [], [], []
     for c in candidates():
         cik = c["cik"].zfill(10)
         h = holdings(cik)
-        if c.get("type") == "honorary":                  # shown whatever their record: own section, rank "H"
+        if c.get("type") == "honorary":                  # shown whatever their record, in their own section
             if not h:
                 continue
             rq = fund_returns(h, fg)
             have = [q for q in qs if q in rq]
-            e = {"cik": cik, "name": c["name"], "manager": " · ".join(x for x in (c.get("manager", ""), c.get("style", "")) if x), "type": "honorary", "rank": "H",
-                 "scope": c.get("scope", ""),
+            e = {"cik": cik, "name": c["name"], "manager": who(c), "type": "honorary", "scope": c.get("scope", ""),
                  "since": have[0] if have else None, "c5": None, "a5": None, "c3": None, "a3": None, "beat": None}
             if all(q in rq for q in q5):
                 s = stats(rq)
@@ -1169,84 +1370,141 @@ def build():
         if not h or sum(r[3] for r in h[max(h)]["rows"]) < MIN_VAL:
             skipped.append({"name": c["name"], "why": "latest 13F below $%dM" % (MIN_VAL / 1e6)})
             continue
+        base = {"cik": cik, "name": c["name"], "manager": who(c), "type": c.get("type", ""), "scope": c.get("scope", ""),
+                "value": sum(r[3] for r in h[max(h)]["rows"])}
+        if not ranked_tab:                               # holdings page: every fund with a recent 13F is listed
+            rows.append(base)
+            continue
         rq = fund_returns(h, fg)
         if not all(q in rq for q in q5):
             skipped.append({"name": c["name"], "why": "13F missing for %d of the last 20 quarters" % sum(q not in rq for q in q5)})
             continue
         s = stats(rq)
         s["beat"] = sum(1 for i in range(BLOCKS) if s["blocks"][i] > bs[SB]["blocks"][i])
-        s["consistent"] = s["a5"] > bs[SB]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
+        s["ahead"] = s["a5"] > bs[SB]["a5"] and s["a5"] > bs["SPY"]["a5"] and s["beat"] >= MIN_BLOCKS
+        s["luck"], s["te"] = luck([rq[q][0] for q in q5], [bench[SB][q] for q in q5], [bench["SPY"][q] for q in q5])
         s["coverage"] = statistics.median(rq[q][2] for q in q5)
         worst = min(q5, key=lambda q: rq[q][2])            # coverage rule: every quarter needs MIN_COV of the top-20
         s["cov_min"], s["cov_minq"] = rq[worst][2], worst  # value priced, or the fund is listed but not ranked
         s["cov_fil"] = statistics.mean(rq[q][3] for q in q5)
         s["ranked"] = s["cov_min"] >= MIN_COV
+        s["peer"], why = peer(h, fg, q5)
+        s["peer_ok"], s["peer_why"] = not why, "; ".join(why)
         s["quarters"] = [[q, rq[q][0], rq[q][1], rq[q][2]] for q in q5]
         s["after"] = after_filing(cik, h, fg, q5, CFG["key"])
-        rows.append({"cik": cik, "name": c["name"], "manager": " · ".join(x for x in (c.get("manager", ""), c.get("style", "")) if x), "type": c.get("type", ""),
-                     "scope": c.get("scope", ""), **s})
-    rows.sort(key=lambda r: -r["a5"])
-    top = [r for r in rows if r["ranked"] and r["consistent"] and r["type"] != "venture"][:CFG.get("show", SHOW)]   # venture firms: listed, not ranked
-    # would be shown but for the coverage rule: named on the page with the quarter that fails
-    unranked = [{"name": r["name"], "a5": r["a5"], "cov_min": r["cov_min"], "cov_minq": r["cov_minq"]}
-                for r in rows if not r["ranked"] and r["consistent"] and r["type"] != "venture"]
+        rows.append({**base, **s})
+    if ranked_tab:
+        rows.sort(key=lambda r: -r["a5"])
+        top = [r for r in rows if r["ahead"] and r["ranked"] and r["peer_ok"] and r["type"] != "venture"][:CFG.get("show", SHOW)]
+        eligible = [r for r in rows if r["type"] != "venture"]
+        # ahead of both benchmarks but left out: too much of the top 20 unpriced, or not a spread of stock picks
+        unranked = [{"name": r["name"], "a5": r["a5"], "cov_min": r["cov_min"], "cov_minq": r["cov_minq"]}
+                    for r in eligible if r["ahead"] and not r["ranked"]]
+        apart = [{"name": r["name"], "a5": r["a5"], "why": r["peer_why"]} for r in eligible if r["ahead"] and r["ranked"] and not r["peer_ok"]]
+        odds = [r["luck"] for r in eligible if r["luck"] is not None]
+        luck_sum = {"funds": len(eligible), "ahead": sum(r["ahead"] for r in eligible), "expected": sum(odds),
+                    "median": statistics.median(odds) if odds else None}
+    else:
+        rows.sort(key=lambda r: -r["value"])
+        top = [r for r in rows if r["type"] != "venture"]
+        unranked, apart, luck_sum = [], [], None
     st = state()
     st["final"] = [r["cik"] for r in top] + [e["cik"] for e in honor]
     save_state(st)
     funds = []
-    for i, r in enumerate(top, 1):
+    for r in top:
         h = holdings(r["cik"])
         pf = portfolio(r["cik"], h, fg, latest)
-        funds.append({**r, "rank": i, "pf": pf})
+        funds.append({**r, "pf": pf})
     for e in honor:
         e["pf"] = portfolio(e["cik"], holdings(e["cik"]), fg, latest)
-    # accumulation and concentration: funds that have filed the newest quarter (others still show last quarter)
-    period = max((f["pf"]["period"] for f in funds), default="")              # newest quarter any ranked fund has filed
+    # this quarter's conviction buys and large sales, concentrated positions: funds that have filed the newest quarter
+    period = max((f["pf"]["period"] for f in funds), default="")              # newest quarter any listed fund has filed
     cur = [f for f in funds + honor if f["pf"]["period"] == period]
-    acc = {}
+    mine = lambda f, key, n: f.get("scope") != "biotech" or is_bio(key, n)    # scope=biotech: biotech holdings only
+    held_sh = {}
     for f in cur:
         for x in f["pf"]["rows"]:
-            a = acc.setdefault(x["key"], {"t": x["t"], "n": x["n"], "qpx": x["qpx"], "px": x["px"], "since": x["since"],
-                                          "by": [], "dv": 0.0})
-            if x["a"] in ("new", "add"):
-                a["by"].append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"], "dw": x["dw"], "a": x["a"]})
-                a["dv"] += x["dv"]
-    intel = []
-    for a in acc.values():
-        if len(a["by"]) < 2:
-            continue
-        a["by"].sort(key=lambda b: -b["w"])                       # biggest conviction first
-        intel.append({**a, "buyers": len(a["by"])})
-    intel.sort(key=lambda a: (-a["buyers"], -a["dv"]))
-    # top concentrated positions, grouped by fund in rank order: each fund's 5 largest holdings above 2.5% of its
+            held_sh[x["key"]] = held_sh.get(x["key"], 0.0) + x["sh"]
+    buys, sells = {}, {}
+    for f in cur:
+        pf = f["pf"]
+        tot = pf["value"] or 1.0
+        for x in pf["rows"]:
+            if not mine(f, x["key"], x["n"]) or is_fund(x["cu"], x["n"], fg):     # funds and ETFs are not stock picks
+                continue
+            pts = x["dv"] / tot                          # shares bought or sold, at the quarter-end price, share of the book
+            if (x["a"] == "new" and x["w"] >= BUY_NEW) or (x["a"] == "add" and pts >= BUY_ADD):
+                so = shares_out(x["key"], period)
+                a = buys.setdefault(x["key"], {"t": x["t"], "n": x["n"], "qpx": x["qpx"], "px": x["px"], "since": x["since"],
+                                               "by": [], "pts": 0.0, "offer": offered(x["key"], pf["prev"] or "", period),
+                                               "held": held_sh[x["key"]] / so if so and held_sh[x["key"]] <= so else None})
+                a["by"].append({"f": f["name"], "cik": f["cik"], "w": x["w"], "pts": pts, "a": x["a"], "late": x.get("late"),
+                                "own": x["sh"] / so if so and held_sh[x["key"]] <= so else None})   # more than 100%: shares mismatch
+                a["pts"] += pts
+            elif x["a"] == "trim" and -pts >= SELL_CUT:
+                a = sells.setdefault(x["key"], {"t": x["t"], "n": x["n"], "qpx": x["qpx"], "px": x["px"], "since": x["since"], "by": [], "pts": 0.0})
+                a["by"].append({"f": f["name"], "cik": f["cik"], "w": x["w"], "pts": -pts, "a": "cut"})
+                a["pts"] += -pts
+        for x in pf["sold"]:
+            if x["w0"] >= SELL_EXIT and mine(f, x["key"], x["n"]) and not is_fund(x["cu"], x["n"], fg):
+                a = sells.setdefault(x["key"], {"t": x["t"], "n": x["n"], "qpx": x["qpx"], "px": x["px"], "since": x["since"], "by": [], "pts": 0.0})
+                a["by"].append({"f": f["name"], "cik": f["cik"], "w": 0.0, "pts": x["w0"], "a": "exit"})
+                a["pts"] += x["w0"]
+    for d in (buys, sells):
+        for a in d.values():
+            a["by"].sort(key=lambda b: -b["pts"])
+    buys = sorted(buys.values(), key=lambda a: -a["pts"])
+    sells = sorted(sells.values(), key=lambda a: -a["pts"])
+    # concentrated positions, grouped by fund in table order: each fund's 5 largest holdings above 2.5% of its
     # portfolio (biotech holdings only for funds marked scope=biotech), with the other funds that also own the stock
     held = {}
     for f in cur:
         for x in f["pf"]["rows"]:
-            held.setdefault(x["key"], []).append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "w": x["w"]})
+            held.setdefault(x["key"], []).append({"f": f["name"], "cik": f["cik"], "w": x["w"]})
     conc = []
     for f in cur:
-        mine = [x for x in f["pf"]["rows"] if f.get("scope") != "biotech" or is_bio(x["key"], x["n"])]
-        top5 = [x for x in sorted(mine, key=lambda x: -x["w"])[:CONC_TOP] if x["w"] > CONC_MIN]
+        top5 = [x for x in sorted((x for x in f["pf"]["rows"] if mine(f, x["key"], x["n"])), key=lambda x: -x["w"])[:CONC_TOP]
+                if x["w"] > CONC_MIN]
         if top5:
-            conc.append({"f": f["name"], "cik": f["cik"], "r": f["rank"], "scope": f.get("scope", ""), "rows": [
-                {k: x[k] for k in ("t", "n", "w", "dw", "a", "pl", "cost", "qpx", "px", "since")} |
+            conc.append({"f": f["name"], "cik": f["cik"], "honorary": f.get("type") == "honorary", "scope": f.get("scope", ""), "rows": [
+                {k: x[k] for k in ("t", "n", "w", "dw", "a", "pl", "cost", "qpx", "px", "since", "late")} |
                 {"also": sorted([o for o in held[x["key"]] if o["cik"] != f["cik"]], key=lambda o: -o["w"])}
                 for x in top5]})
     n_filed = {"funds": sum(1 for f in funds if f["pf"]["period"] == period), "of": len(funds)}
     since = {t: (lambda p0, p1: (p1[0] / p0[0] - 1) if p0[0] and p1[0] else None)(close_on(t, period), close_on(t, "9999"))
              for t in (CFG["key"], "SPY")}
     since = {("SPY" if k == "SPY" else SB): v for k, v in since.items()}
+    # data health line: how fresh the prices and filings are, how much of the listed funds' newest top 20 is priced
+    newest = [f["quarters"][-1][3] for f in funds if f.get("quarters")]
+    health = {"prices_to": series("SPY")[0][-1] if series("SPY")[0] else "", "last_q": LAST_Q,
+              "filings_checked": max(st.get("lists", {}).values(), default=""),
+              "priced_last_q": statistics.median(newest) if newest else None, "waiting": waiting_share(nextq(LAST_Q), fg)
+              if nextq(LAST_Q) <= series("SPY")[0][-1] else 0.0}
+    keep = ("name", "type", "a5", "a3", "beat", "ahead", "coverage", "cov_min", "ranked", "peer_ok", "peer_why", "luck")
     out = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "last_q": LAST_Q, "q5": [q5[0], q5[-1]],
-           "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_name": SB, "book": BOOK, "bench_since": since,
-           "funds": funds, "honorary": honor, "others": [{k: r[k] for k in ("name", "type", "a5", "a3", "beat", "consistent", "coverage", "cov_min", "ranked")} for r in rows
-                                      if r not in top], "skipped": skipped, "unranked": unranked, "intel": intel[:40], "conc": conc,
-           "n_filed": n_filed,
-           "n_candidates": sum(1 for c in candidates() if c.get("type") != "honorary"), "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "", "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP, "min_cov": MIN_COV}}
+           "q3": [q3[0], q3[-1]], "period": period, "latest": latest["date"], "bench": bs, "bench_name": SB, "book": BOOK,
+           "bench_since": since, "ranked": ranked_tab, "funds": funds, "honorary": honor,
+           "others": [{k: r.get(k) for k in keep} for r in rows if r not in top], "skipped": skipped, "unranked": unranked,
+           "apart": apart, "luck": luck_sum, "buys": buys[:40], "sells": sells[:25], "conc": conc, "n_filed": n_filed,
+           "health": health, "n_candidates": sum(1 for c in candidates() if c.get("type") != "honorary"),
+           "source": (D / "source.txt").read_text().strip() if (D / "source.txt").exists() else "",
+           "rule": {"top": TOP, "blocks": BLOCKS, "min_blocks": MIN_BLOCKS, "runup": RUNUP, "min_cov": MIN_COV,
+                    "peer": [PEER_MIN_N, PEER_MAX_W, PEER_MAX_FUNDS], "buy": [BUY_NEW, BUY_ADD], "sell": [SELL_EXIT, SELL_CUT]}}
+    bad = check_out(out)
+    if bad:                                              # keep the last good file on the site; the run is marked failed
+        for b in bad[:20]:
+            print("CHECK FAILED:", b)
+        raise SystemExit("%s: %d check(s) failed, %s not written" % (BOOK, len(bad), OUT.name))
     OUT.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: None))
-    print("funds:", len(rows), "with a 5-year record;", sum(r["consistent"] for r in rows), "consistent;",
-          sum(r["ranked"] for r in rows), "pass the coverage rule; shown", len(funds), "| not ranked for coverage:",
-          len(unranked), "| skipped", len(skipped), "| accumulated by 2+ funds:", len(intel))
+    if ranked_tab:
+        print("funds:", len(rows), "with a 5-year record;", luck_sum["ahead"], "ahead of both benchmarks (luck alone: about",
+              round(luck_sum["expected"], 1), ");", sum(r["ranked"] for r in rows), "pass the coverage rule;",
+              sum(r["peer_ok"] for r in rows), "pass the peer rules; shown", len(funds), "| not ranked for coverage:",
+              len(unranked), "| set apart:", len(apart), "| skipped", len(skipped), "| conviction buys:", len(buys),
+              "| large sales:", len(sells))
+    else:
+        print("funds listed:", len(funds), "| skipped", len(skipped), "| conviction buys:", len(buys), "| large sales:", len(sells))
 
 
 if __name__ == "__main__":

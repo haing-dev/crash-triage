@@ -1,6 +1,6 @@
 """Tests for the fund tracker's price guards, prices from the filings, coverage rule and after-filing return
 (pipeline/funds.py). Synthetic data only: no network, no repo data. Run: python tests/test_funds.py"""
-import contextlib, csv, io, json, os, sys, tempfile
+import contextlib, csv, io, json, math, os, sys, tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -34,6 +34,7 @@ def reset(ser=None, pst=None, fil=None):
     F._FIXED.clear()
     F._UNI = ({}, {}, {})
     F._NM = ({}, {})
+    F._SHO.clear()
 
 
 def near(a, b, tol=1e-6):
@@ -323,7 +324,8 @@ def test_build_end_to_end():
         (D / "prices_state.json").write_text(json.dumps({t: "2026-12-07" for t in ("AAA", "BBB", "CCC")}))
         figi = {t: {"t": t, "n": t + " INC", "k": "Common Stock", "v": 2} for t in ("AAA", "BBB", "CCC")}
         (D / "figi.json").write_text(json.dumps(figi))
-        saved = {k: getattr(F, k) for k in ("DATA", "D0", "D", "CAND", "F13", "FIGI", "PX", "SECT", "LATEST", "TDB", "STATE", "OUT", "closes", "MIN_VAL", "LAST_Q")}
+        saved = {k: getattr(F, k) for k in ("DATA", "D0", "D", "CAND", "F13", "FIGI", "PX", "SECT", "LATEST", "TDB", "STATE", "OUT", "closes", "MIN_VAL", "LAST_Q", "PEER_MIN_N", "PEER_MAX_W")}
+        F.PEER_MIN_N, F.PEER_MAX_W = 1, 1.0                           # two-position test funds: peer rules tested elsewhere
         F.DATA, F.D0, F.D = root, D, D
         F.CAND, F.F13, F.FIGI, F.PX = D / "candidates.csv", D / "13f", D / "figi.json", D / "prices"
         F.SECT, F.LATEST, F.TDB, F.STATE, F.OUT = D / "sec.json", D / "latest.json", D / "td.json", D / "state.json", D / "funds.json"
@@ -348,7 +350,8 @@ def test_build_end_to_end():
         exp *= 1 + 0.6 * (px_on(*aaa, b) / px_on(*aaa, a) - 1) + 0.4 * (px_on(*ddd, b) / px_on(*ddd, a) - 1)
     assert near(rows["F1"]["a5"], exp ** 0.2 - 1, 1e-9), (rows["F1"]["a5"], exp ** 0.2 - 1)
     assert near(rows["F1"]["cov_min"], 1.0) and near(rows["F1"]["cov_fil"], 0.4, 1e-9) and rows["F1"]["ranked"]
-    assert "F1" in full and full["F1"]["rank"] == 1
+    assert "F1" in full and "rank" not in full["F1"] and out["funds"][0]["name"] == "F1"   # order, not rank tags
+    assert out["apart"] == [] and out["luck"]["funds"] == 4 and out["luck"]["ahead"] == 4
     # F3: half the book has one filer only -> unpriced -> listed, not ranked, named with the failing quarter
     assert near(rows["F3"]["cov_min"], 0.5, 1e-9) and not rows["F3"]["ranked"] and "F3" not in full
     # F4: the spliced ticker file gives no return across the hole (the old code gave 40 / 0.08), so 70% is unpriced there
@@ -387,6 +390,20 @@ def test_after_filing_ends_where_every_live_file_reaches():
         finally:
             F.F13 = old
     assert af["to"] == "2026-08-02" and near(af["cov"], 1.0)          # last filing 14 Aug: period cut to BBB's last day
+    # a position disclosed late was not public on the filing date: the follower's basket is the 13F as filed
+    h2 = {q: {"rows": h[q]["rows"] + [["CL", "LATE", "COM", 1000.0, 10.0]], "rows0": h[q]["rows"]} for q in qs}
+    with tempfile.TemporaryDirectory() as tmp:
+        old = F.F13
+        F.F13 = Path(tmp)
+        (F.F13 / "1").mkdir()
+        (F.F13 / "1" / "_list.json").write_text(json.dumps(lst))
+        try:
+            reset({"T:AAA": aaa, "T:BBB": (bbb[0][:cut + 1], bbb[1][:cut + 1]), "SPY": spy},
+                  {"AAA": "2026-12-07", "BBB": "2026-08-03"}, ({}, {}, {}))
+            af2 = F.after_filing("1", h2, fg, q5, "SPY")
+        finally:
+            F.F13 = old
+    assert af2 == af, (af2, af)
     i = DAYS.index(next(x for x in DAYS if x > af["from"]))
     yrs = (date.fromisoformat(af["to"]) - date.fromisoformat(af["from"])).days / 365.25
     assert near(af["bf"], (spy[1][cut] / spy[1][i]) ** (1 / yrs) - 1, 1e-9)
@@ -474,6 +491,343 @@ def test_price_step_ends_when_calls_fail():
             assert calls == names[2:] and used == 8
         finally:
             F.get, F.needed_tickers, F.TD, F.MK, F.PX, F.D0, F.TDB, F.state = old
+
+
+
+# ------------------------------------------------------------------------------------------------ review fixes 2026-12-24
+def test_luck_odds():
+    """The luck odds match a plain simulation of 20 quarters of no-skill returns, and behave as they should."""
+    import random
+    rnd = random.Random(7)
+
+    def plain(sd, gap, n=20000):
+        ok = 0
+        for _ in range(n):
+            e = [rnd.gauss(0, sd) for _ in range(20)]
+            blocks = [sum(e[4 * i:4 * i + 4]) for i in range(5)]
+            ok += sum(e) > max(0.0, gap) and sum(b > 0 for b in blocks) >= 3
+        return ok / n
+    sect = [0.01 * ((-1) ** k) + 0.005 for k in range(20)]
+    for sd, gap in ((0.05, 0.0), (0.08, 0.15), (0.15, 0.40)):
+        spy = [(1 + x) * math.exp(gap / 20) - 1 for x in sect]          # SPY ahead of the sector fund by gap (logs)
+        fund = [(1 + x) * math.exp(sd * (1 if k % 2 else -1)) - 1 for k, x in enumerate(sect)]   # swings of size sd
+        odds, te = F.luck(fund, sect, spy)
+        want = plain(sd * math.sqrt(20 / 19), gap)                       # the sample sd of +-sd over 20 quarters
+        assert abs(odds - want) < 0.015, (sd, gap, odds, want)
+        assert near(te, 2 * sd * math.sqrt(20 / 19), 1e-9)
+    # sector fund level with SPY: about 41% whatever the swings; behind SPY: wider swings pass more often
+    assert 0.39 < F.luck([0.1, -0.1] * 10, [0.0] * 20, [0.0] * 20)[0] < 0.43
+    lo = F.luck([0.05, -0.05] * 10, [0.0] * 20, [0.02] * 20)[0]
+    hi = F.luck([0.20, -0.20] * 10, [0.0] * 20, [0.02] * 20)[0]
+    assert lo < hi < 0.41
+    assert F.luck([0.01] * 20, [0.01] * 20, [0.0] * 20) == (None, 0.0)   # no swing at all: nothing to say
+
+
+def test_peer_rules():
+    q5 = quarters(21, "2020-12-31")[1:]
+    def h_of(rows):
+        return {F.prevq(b): {"rows": rows} for b in q5}
+    spread = [[f"C{i}", f"CO{i}", "COM", 100.0, 10.0] for i in range(10)]
+    fg = {"E1": {"k": "Mutual Fund"}, "G1": {"k": "Mutual Fund"}}
+    st, why = F.peer(h_of(spread), fg, q5)
+    assert why == [] and st["n"] == 10 and near(st["largest"], 0.1)
+    few = spread[:5]
+    assert F.peer(h_of(few), fg, q5)[1] == ["5 positions"]
+    big = spread[:9] + [["C9", "CO9", "COM", 1000.0, 10.0]]           # 1000 of 1900 = 53% of the top 20
+    assert F.peer(h_of(big), fg, q5)[1] == ["one position is 53% of the top 20"]
+    etf = spread + [["E1", "ISHARES HIGH YIELD", "ETF", 300.0, 10.0]]  # 300 of 1300 = 23% in funds
+    assert F.peer(h_of(etf), fg, q5)[1] == ["23% of the 13F in funds and ETFs"]
+    gold = spread + [["G1", "SPROTT PHYSICAL GOLD TRUST", "UNIT", 300.0, 10.0]]
+    old = F.BOOK
+    try:
+        assert F.peer(h_of(gold), fg, q5)[1] == ["23% of the 13F in funds and ETFs"]
+        F.BOOK = "resources"                                          # a gold trust is a holding in the mining book
+        assert F.peer(h_of(gold), fg, q5)[1] == []
+    finally:
+        F.BOOK = old
+
+
+def test_late_disclosed_rows():
+    """A NEW HOLDINGS amendment adds positions to the period (what the fund held), not to what was public on the
+    filing date; a CUSIP already in the 13F is not counted twice."""
+    with tempfile.TemporaryDirectory() as tmp:
+        old = F.F13
+        F.F13 = Path(tmp)
+        (F.F13 / "1").mkdir()
+        (F.F13 / "1" / "2026-06-30.json").write_text(json.dumps({"period": "2026-06-30", "filed": "2026-08-14", "accession": "a",
+            "rows": [["CA", "AAA", "COM", 600.0, 60.0], ["CB", "BBB", "COM", 400.0, 20.0], ["CC", "CCC", "COM", 50.0, 5.0]],
+            "late": [{"filed": "2026-11-20", "accession": "b", "rows": [["CL", "LATE", "COM", 500.0, 10.0], ["CA", "AAA", "COM", 600.0, 60.0]]}]}))
+        try:
+            h = F.holdings("1")
+        finally:
+            F.F13 = old
+    j = h["2026-06-30"]
+    assert [r[0] for r in j["rows0"]] == ["CA", "CB", "CC"] and [r[0] for r in j["rows"]] == ["CA", "CB", "CC", "CL"]
+    assert j["late"] == {"CL": "2026-11-20"}
+
+
+def test_collect_reads_new_holdings_amendments():
+    """collect(): a NEW HOLDINGS amendment is stored as late rows; a later RESTATEMENT replaces everything before it;
+    nothing is fetched twice."""
+    q = "2026-06-30"
+    table = lambda rows: ("<informationTable>" + "".join(
+        f"<infoTable><nameOfIssuer>{n}</nameOfIssuer><titleOfClass>COM</titleOfClass><cusip>{c}</cusip><value>{v}</value>"
+        f"<shrsOrPrnAmt><sshPrnamt>{sh}</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt></infoTable>"
+        for c, n, v, sh in rows) + "</informationTable>").encode()
+    docs = {"orig": table([("CA", "AAA", 600, 60)]), "new1": table([("CL", "LATE", 500, 10)]),
+            "rest": table([("CA", "AAA", 600, 60), ("CL", "LATE", 500, 10), ("CR", "RRR", 70, 7)])}
+    kinds = {"new1": "NEW HOLDINGS", "rest": "RESTATEMENT"}
+    filings = [("13F-HR", "2026-08-14", q, "orig"), ("13F-HR/A", "2026-11-20", q, "new1")]
+    calls = []
+
+    def fake_get(url, raw=False, **kw):
+        calls.append(url)
+        if "submissions" in url:
+            return {"filings": {"recent": {"form": [f[0] for f in filings], "filingDate": [f[1] for f in filings],
+                                           "reportDate": [f[2] for f in filings], "accessionNumber": [f[3] for f in filings]}}}
+        acc = url.split("/")[-2]
+        if url.endswith("primary_doc.xml"):
+            return f"<amendmentType>{kinds.get(acc, '')}</amendmentType>".encode()
+        if url.endswith("index.json"):
+            return {"directory": {"item": [{"name": "primary_doc.xml"}, {"name": "table.xml"}]}}
+        return docs[acc]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        saved = {k: getattr(F, k) for k in ("get", "F13", "STATE", "CAND", "figi")}
+        F.get, F.F13, F.STATE, F.CAND = fake_get, root / "13f", root / "state.json", root / "cand.csv"
+        F.figi = lambda t_end: None
+        F.CAND.write_text("name,cik\nFUND,1\n")
+        try:
+            F.collect(5)
+            j = json.loads((F.F13 / "0000000001" / f"{q}.json").read_text())
+            assert j["accession"] == "orig" and [x["accession"] for x in j["late"]] == ["new1"]
+            assert j["late"][0]["rows"][0][0] == "CL" and j["late"][0]["filed"] == "2026-11-20"
+            n = len(calls)
+            st = json.loads(F.STATE.read_text())
+            st["lists"]["0000000001"] = "2000-01-01"                  # list read again, nothing else fetched
+            F.STATE.write_text(json.dumps(st))
+            F.collect(5)
+            assert not any(u.endswith(("table.xml", "index.json")) for u in calls[n:]), calls[n:]
+            filings.append(("13F-HR/A", "2026-12-01", q, "rest"))       # a restatement replaces original and late rows
+            st = json.loads(F.STATE.read_text())
+            st["lists"]["0000000001"] = "2000-01-01"
+            F.STATE.write_text(json.dumps(st))
+            F.collect(5)
+            j = json.loads((F.F13 / "0000000001" / f"{q}.json").read_text())
+            assert j["accession"] == "rest" and "late" not in j and len(j["rows"]) == 3
+        finally:
+            for k, v in saved.items():
+                setattr(F, k, v)
+
+
+def test_figi_second_lookup_on_every_us_venue():
+    """A top-20 CUSIP the composite code and the old retry left without a ticker is asked once more without an
+    exchange; a single-venue US listing (Frontier: UB, UX) is taken, a foreign one is not, and it is not asked again."""
+    bodies = []
+
+    class Resp:
+        def __init__(self, data):
+            self.data = data
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def read(self):
+            return json.dumps(self.data).encode()
+
+    def fake_urlopen(req, timeout=60):
+        body = json.loads(req.data)
+        bodies.append(body)
+        out = []
+        for b in body:
+            if b["idValue"] == "35909D109":
+                out.append({"data": [{"exchCode": "GR", "ticker": "FTR1", "name": "FRONTIER (GERMANY)"},
+                                     {"exchCode": "UX", "ticker": "FYBR", "name": "FRONTIER COMMUNICATIONS"},
+                                     {"exchCode": "UB", "ticker": "FYBR", "name": "FRONTIER COMMUNICATIONS"}]})
+            else:
+                out.append({"data": [{"exchCode": "GR", "ticker": "XX", "name": "ONLY ABROAD"}]})
+        return Resp(out)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        saved = {k: getattr(F, k) for k in ("F13", "FIGI", "SECT", "sec_tickers")}
+        F.F13, F.FIGI, F.SECT = root / "13f", root / "figi.json", root / "sec.json"
+        F.sec_tickers = lambda: None
+        (F.F13 / "1").mkdir(parents=True)
+        (F.F13 / "1" / "2026-06-30.json").write_text(json.dumps({"period": "2026-06-30", "rows": [
+            ["35909D109", "FRONTIER", "COM", 900.0, 30.0], ["99999X109", "ABROAD", "COM", 800.0, 30.0],
+            ["11111A101", "OLD", "COM", 1.0, 1.0]]}))
+        F.FIGI.write_text(json.dumps({"35909D109": {"t": "", "v": 3}, "99999X109": {"t": "", "v": 3},
+                                      "11111A101": {"t": "OLD", "v": 2}}))
+        old_open, old_sleep = F.urllib.request.urlopen, F.time.sleep
+        F.urllib.request.urlopen, F.time.sleep = fake_urlopen, (lambda s: None)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.figi(F.time.time() + 60)
+                have = json.loads(F.FIGI.read_text())
+                F.figi(F.time.time() + 60)
+        finally:
+            F.urllib.request.urlopen, F.time.sleep = old_open, old_sleep
+            for k, v in saved.items():
+                setattr(F, k, v)
+    assert len(bodies) == 1 and sorted(b["idValue"] for b in bodies[0]) == ["35909D109", "99999X109"]
+    assert all("exchCode" not in b for b in bodies[0])                # every venue, not the composite only
+    assert have["35909D109"]["t"] == "FYBR" and have["35909D109"]["x"] == 1
+    assert have["99999X109"]["t"] == "" and have["99999X109"]["x"] == 1 and have["11111A101"]["t"] == "OLD"
+
+
+def test_check_out():
+    good = {"ranked": True, "bench": {"SPY": {"blocks": [0.1] * 5}}, "funds": [
+        {"name": "A", "ranked": True, "peer_ok": True, "ahead": True, "a5": 0.2, "quarters": [["2026-09-30", 0.1, 0.1, 1.0]]}]}
+    assert F.check_out(good) == []
+    bad = json.loads(json.dumps(good))
+    bad["funds"][0]["quarters"][0][1] = 48.0                         # Glendon's +4,804% quarter
+    assert any("price error" in b for b in F.check_out(bad))
+    bad = json.loads(json.dumps(good))
+    bad["funds"][0]["peer_ok"] = False
+    assert any("does not pass" in b for bad_ in [bad] for b in F.check_out(bad_))
+    bad = json.loads(json.dumps(good))
+    bad["funds"][0]["a5"] = float("nan")
+    assert F.check_out(bad)
+    hold = {"ranked": False, "bench": {"SPY": {"blocks": [0.1] * 5}}, "funds": [{"name": "S"}]}
+    assert F.check_out(hold) == []                                   # the holdings page has no returns to check
+
+
+def test_shares_out_and_offered():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "shares").mkdir()
+        (root / "raises").mkdir()
+        (root / "shares" / "7.json").write_text(json.dumps({"rows": [["2025-12-31", "2026-02-10", 50e6],
+            ["2026-06-30", "2026-08-10", 60e6], ["2026-10-31", "2026-11-10", 80e6], ["2027-06-30", "2027-08-10", 90e6]]}))
+        (root / "raises" / "7.json").write_text(json.dumps({"raises": [
+            {"type": "atm", "filed": "2026-08-01"}, {"type": "priced", "filed": "2026-08-07", "price": 16.0},
+            {"type": "priced", "filed": "2026-10-02", "price": 20.0}]}))
+        old = F.DATA
+        F.DATA = root
+        try:
+            reset()
+            assert F.shares_out("7", "2026-09-30") == 80e6            # the next 10-Q's cover page is nearest
+            assert F.shares_out("7", "2026-03-31") == 50e6
+            assert F.shares_out("7", "2024-12-31") is None            # nothing within the window
+            assert F.shares_out("T:X", "2026-09-30") is None
+            assert F.offered("7", "2026-06-30", "2026-09-30") == {"price": 16.0, "filed": "2026-08-07"}
+            assert F.offered("7", "2025-06-30", "2025-09-30") is None and F.offered("T:X", "2026-06-30", "2026-09-30") is None
+        finally:
+            F.DATA = old
+            reset()
+
+
+def _book(root, book, funds, prices, figi=None, closes=None, cand=None):
+    """Write a small book (candidates, 13F files, price files) under root and build it. funds = {name: {quarter:
+    {"rows": [[cusip, name, title, value, shares]], "late": [...]}}}; prices = {ticker: (days, closes)}."""
+    D = root / "funds"
+    (D / "13f").mkdir(parents=True)
+    (D / "prices").mkdir()
+    with (D / "candidates.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["name", "cik", "manager", "type", "scope", "style"])
+        for i, name in enumerate(funds, 1):
+            w.writerow([name, str(i), "", (cand or {}).get(name, ""), "", ""])
+    for i, (name, per) in enumerate(funds.items(), 1):
+        p = D / "13f" / f"{i:010d}"
+        p.mkdir()
+        lst = []
+        for q, j in per.items():
+            filed = (date.fromisoformat(q) + timedelta(days=45)).isoformat()
+            (p / f"{q}.json").write_text(json.dumps({"period": q, "filed": filed, "accession": q, **j}))
+            lst.append([q, filed, q, []])
+        (p / "_list.json").write_text(json.dumps(lst))
+    for t, (ds, cs) in prices.items():
+        with (D / "prices" / f"{t}.csv").open("w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["date", "close"])
+            w.writerows(zip(ds, cs))
+    (D / "prices_state.json").write_text(json.dumps({t: "2026-12-07" for t in prices}))
+    fg = {t: {"t": t, "n": t + " INC", "k": "Common Stock", "v": 2} for t in prices}
+    fg.update(figi or {})
+    (D / "figi.json").write_text(json.dumps(fg))
+    keys = ("DATA", "D0", "D", "CAND", "F13", "FIGI", "PX", "SECT", "LATEST", "TDB", "STATE", "OUT", "closes", "MIN_VAL",
+            "LAST_Q", "BOOK", "CFG")
+    saved = {k: getattr(F, k) for k in keys}
+    F.DATA, F.D0, F.D, F.BOOK, F.CFG = root, D, D, book, F.BOOKS[book]
+    F.CAND, F.F13, F.FIGI, F.PX = D / "candidates.csv", D / "13f", D / "figi.json", D / "prices"
+    F.SECT, F.LATEST, F.TDB, F.STATE, F.OUT = D / "sec.json", D / "latest.json", D / "td.json", D / "state.json", D / "funds.json"
+    F.closes = lambda key: (closes or {}).get(key, ([], []))
+    F.MIN_VAL = 1e6
+    try:
+        reset()
+        F._PST = None
+        with contextlib.redirect_stdout(io.StringIO()):
+            F.build()
+        return json.loads(F.OUT.read_text())
+    finally:
+        for k, v in saved.items():
+            setattr(F, k, v)
+        reset()
+
+
+def test_build_conviction_buys_and_sales():
+    """The buy and sale tables count shares bought or sold as a share of the book, not weights moved by price, leave
+    funds and ETFs out, and flag positions disclosed late."""
+    qs = quarters(24, "2020-12-31")
+    last, prev = qs[-1], qs[-2]
+    px = {f"P{i}": path(10 + i, 0.0012 if i != 1 else 0.0012) for i in range(10)}
+    k = DAYS.index("2026-08-03")                                      # P1 doubles in the last quarter: weight up, no buying
+    px["P1"] = (px["P1"][0], px["P1"][1][:k] + [c * 2 for c in px["P1"][1][k:]])
+    spy, xbi = path(100, 0.0004), path(100, 0.0001)
+    def row(t, sh, q):
+        return [t, t + " INC", "COM", sh * px_on(*px[t], q), sh]
+    per = {}
+    for q in qs:
+        rows = [row(f"P{i}", 1000.0, q) for i in range(10)]
+        if q == last:
+            rows = [row("P0", 1500.0, q)] + [row(f"P{i}", 1000.0, q) for i in range(1, 8)] + [row("P8", 700.0, q)]   # P9 sold out
+        per[q] = {"rows": rows}
+    tot_rows = sum(r[3] for r in per[last]["rows"])
+    # new positions without a price file (13F price only): NEWA at 3% of the book, NEWB at 1%; an ETF at 5%; a late one at 2.5%
+    tot = tot_rows / (1 - 0.03 - 0.01 - 0.05 - 0.025)
+    per[last]["rows"] += [["NEWA", "NEW A INC", "COM", 0.03 * tot, 100.0], ["NEWB", "NEW B INC", "COM", 0.01 * tot, 100.0],
+                          ["ETF1", "ISHARES BIG ETF", "ETF", 0.05 * tot, 100.0]]
+    per[last]["late"] = [{"filed": "2026-12-01", "accession": "L1", "rows": [["LATEA", "LATE A INC", "COM", 0.025 * tot, 100.0]]}]
+    with tempfile.TemporaryDirectory() as tmp:
+        out = _book(Path(tmp), "biotech", {"G1": per}, px, figi={"ETF1": {"t": "", "k": "Mutual Fund", "v": 2}},
+                    closes={"SPY": spy, "XBI": xbi})
+    assert [f["name"] for f in out["funds"]] == ["G1"] and out["funds"][0]["peer_ok"]
+    tot_b = out["funds"][0]["pf"]["value"]
+    assert near(tot_b, tot, 1e-6 * tot)
+    buys = {a["n"]: a for a in out["buys"]}
+    assert sorted(buys) == ["LATE A INC", "NEW A INC", "P0 INC"], sorted(buys)    # not NEWB (1%), P1 (price), ETF1 (fund)
+    assert near(buys["NEW A INC"]["pts"], 0.03, 1e-9) and near(buys["LATE A INC"]["pts"], 0.025, 1e-9)
+    assert buys["LATE A INC"]["by"][0]["late"] == "2026-12-01" and buys["NEW A INC"]["by"][0]["late"] is None
+    assert near(buys["P0 INC"]["pts"], 500 * px_on(*px["P0"], last) / tot, 1e-6)
+    assert [a["pts"] for a in out["buys"]] == sorted((a["pts"] for a in out["buys"]), reverse=True)   # ordered by share bought
+    sells = {a["n"]: a for a in out["sells"]}
+    assert sorted(sells) == ["P8 INC", "P9 INC"], sorted(sells)
+    w9 = per[prev]["rows"][9][3] / sum(r[3] for r in per[prev]["rows"])   # P9's weight in the previous 13F
+    assert sells["P9 INC"]["by"][0]["a"] == "exit" and near(sells["P9 INC"]["pts"], w9, 1e-9)
+    assert sells["P8 INC"]["by"][0]["a"] == "cut" and near(sells["P8 INC"]["pts"], 300 * px_on(*px["P8"], last) / tot, 1e-6)
+    assert out["funds"][0]["luck"] is not None and "rank" not in out["funds"][0]
+
+
+def test_build_peer_rules_and_special_tab():
+    qs = quarters(24, "2020-12-31")
+    px = {f"P{i}": path(10 + i, 0.0012) for i in range(10)}
+    spy, xbi, iwm = path(100, 0.0004), path(100, 0.0001), path(100, 0.0002)
+    def book(weights):
+        return {q: {"rows": [[f"P{i}", f"P{i} INC", "COM", w * 1e8, w * 1e8 / px_on(*px[f"P{i}"], q)]
+                             for i, w in enumerate(weights)]} for q in qs}
+    funds = {"SPREAD": book([1.0] * 10), "ONE": book([9.0] + [1.0] * 9), "FEW": book([1.0] * 5), "BIG": book([3.0] * 10)}
+    with tempfile.TemporaryDirectory() as tmp:
+        out = _book(Path(tmp), "biotech", funds, px, closes={"SPY": spy, "XBI": xbi})
+    assert sorted(f["name"] for f in out["funds"]) == ["BIG", "SPREAD"]
+    assert {a["name"]: a["why"] for a in out["apart"]} == {"ONE": "one position is 50% of the top 20", "FEW": "5 positions"}
+    # Special situations: listed by 13F value, no returns, no ranking filter, same buy and sale tables
+    px["IWM"] = iwm
+    with tempfile.TemporaryDirectory() as tmp:
+        out = _book(Path(tmp), "special", funds, px, closes={"SPY": spy})
+    assert out["ranked"] is False and out["luck"] is None and out["apart"] == []
+    assert [f["name"] for f in out["funds"]] == ["BIG", "ONE", "SPREAD", "FEW"]
+    assert all("a5" not in f and "quarters" not in f for f in out["funds"])
 
 
 if __name__ == "__main__":
