@@ -1,0 +1,82 @@
+{
+ "id": "1226616_2026-12-23",
+ "kind": "crash",
+ "cik": "1226616",
+ "name": "MEDICINOVA INC",
+ "date": "2026-12-23",
+ "asof": "2026-12-23",
+ "final": false,
+ "version": 6,
+ "price": {
+  "date": "2026-12-23",
+  "adj_close": 0.5587
+ },
+ "balance": {
+  "end": "2026-09-30",
+  "cash": 29256294,
+  "parts": [
+   "CashAndCashEquivalentsAtCarryingValue"
+  ],
+  "accn": "0001193125-26-458562"
+ },
+ "burn6": {
+  "end": "2026-09-30",
+  "start": "2026-04-01",
+  "cash_used_ops": 4305486.0,
+  "capex": 0.0,
+  "periods": 2
+ },
+ "shares": {
+  "end": "2026-11-10",
+  "shares": 51232668
+ },
+ "going_concern": {
+  "flag": false
+ },
+ "financing_terms": {
+  "equity_line": "15 Standby Equity Purchase Agreement On July 30, 2025, the Company entered into a Standby Equity Purchase Agreement, or the SEPA with YA II PN, LTD., a Cayman Islands exempt limited company, or Yorkville."
+ },
+ "debt": {
+  "usd": 0.0,
+  "tags": null
+ },
+ "public_float": {
+  "usd": 62397025,
+  "as_of": "2025-06-30",
+  "filed": "2026-03-10"
+ },
+ "insiders": {
+  "form4s": 1,
+  "from": "2026-09-24",
+  "to": "2026-12-24",
+  "trades": [
+   {
+    "date": "2026-09-25",
+    "filed": "2026-09-29",
+    "code": "S",
+    "value": 1728000,
+    "who": "3D Investment Partners Pte. Ltd."
+   }
+  ]
+ },
+ "drug": null,
+ "trials": {
+  "query": "medicinova",
+  "other_trials": 2,
+  "crashed_drug_trials": 0,
+  "examples": [
+   {
+    "nct": "NCT05464784",
+    "drugs": [
+     "MN-001"
+    ]
+   },
+   {
+    "nct": "NCT04057898",
+    "drugs": [
+     "MN-166"
+    ]
+   }
+  ]
+ }
+}
