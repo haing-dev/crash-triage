@@ -1,19 +1,19 @@
 # Universe
-built 2026-12-01 05:39 UTC
+built 2027-01-01 11:28 UTC
 
-- Companies reporting financials since 2021 (all sectors): 9,529
-- Pharma/biotech by SEC industry code 2834, 2836, 8731: **1,050**
+- Companies reporting financials since 2021 (all sectors): 9,545
+- Pharma/biotech by SEC industry code 2834, 2836, 8731: **1,058**
 
 | Status | Companies |
 |---|---|
-| listed | 606 |
+| listed | 609 |
 | stopped trading | 287 |
-| no ticker found | 75 |
-| OTC/other | 69 |
+| no ticker found | 77 |
+| OTC/other | 72 |
 | stopped trading · no price source | 13 |
 
 | Price source | Companies |
 |---|---|
-| twelvedata | 606 |
-| tiingo | 352 |
-| none | 92 |
+| twelvedata | 609 |
+| tiingo | 355 |
+| none | 94 |
